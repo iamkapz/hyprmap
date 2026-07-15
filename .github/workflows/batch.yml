@@ -1,0 +1,51 @@
+name: Velocity batch
+
+# ─── This workflow IS the Phase-1 batch infrastructure. ───────────────────────
+# ADR-0001 says the velocity engine is a scheduled job, not streaming. At POC
+# scale that job is a few seconds of Node. Renting a container to sit idle for
+# the other 14m 55s is the definition of paying for nothing, so the scheduler
+# is GitHub's and the cost is zero.
+#
+# Migration path: this is a plain `node` invocation of packages/engine. Moving
+# it to EventBridge + Fargate later is a Dockerfile, not a rewrite. The trigger
+# changes; the code does not.
+#
+# Honest limitation: GitHub's cron is best-effort and can be delayed under load
+# — it is NOT a latency guarantee. That is acceptable precisely because the UI
+# labels freshness honestly ("updated N min ago") rather than implying realtime.
+# When that stops being acceptable, that is the signal to move to Tier 2.
+
+on:
+  # DISABLED until packages/batch/run.js is implemented (currently a scaffold).
+  # Uncomment the schedule when steps 3-8 of the LLD pipeline are wired.
+  # schedule:
+  #   - cron: '*/15 * * * *'   # every 15 minutes
+  workflow_dispatch:          # manual trigger only, for now
+
+concurrency:
+  group: batch
+  cancel-in-progress: false   # never run two batches at once — watermark races
+
+jobs:
+  score:
+    name: Trust filter + rescore
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Run batch
+        env:
+          # the direct (non-pooled) endpoint: the batch is one long transaction,
+          # not many short ones, so pooling buys nothing and costs a hop
+          DATABASE_URL: ${{ secrets.DATABASE_URL_DIRECT }}
+        run: node packages/batch/run.js
+
+      - name: Report failure
+        if: failure()
+        run: |
+          echo "::warning::Batch failed. Previous computed_at stays put, so the UI"
+          echo "::warning::will show honest staleness rather than a wrong answer."

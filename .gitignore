@@ -1,0 +1,28 @@
+# deps
+node_modules/
+.pnpm-store/
+
+# env & secrets — never commit these
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# build & cache
+dist/
+build/
+.next/
+.cache/
+coverage/
+
+# os / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# local data
+*.local.sql
+dumps/

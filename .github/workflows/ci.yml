@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# cancel superseded runs on the same branch — saves free-tier minutes
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  engine:
+    name: Engine tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      # The engine has zero dependencies by design, so there is nothing to
+      # install and nothing to cache. That is the point: the scoring rules
+      # must never be at the mercy of a supply chain.
+      - name: Run engine tests
+        working-directory: packages/engine
+        run: node --test test/
+
+  schema:
+    name: Schema applies cleanly
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports: ['5432:5432']
+    steps:
+      - uses: actions/checkout@v4
+
+      # A schema that only exists in a file is a schema nobody has run.
+      # This proves every migration applies to a real Postgres on every PR.
+      - name: Apply schema
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f db/schema.sql
+
+      - name: Verify the append-only trigger actually blocks mutation
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 <<'SQL'
+          INSERT INTO place (place_id,name,city,state_code,lat,lng)
+            VALUES ('p1','Test','Gilbert','AZ',33.3,-111.8);
+          INSERT INTO dish (dish_id,place_id,name,menu_source)
+            VALUES ('d1','p1','Carbonara','merchant');
+          INSERT INTO rating_event (event_id,dish_id,place_id,tier,points,session_id)
+            VALUES ('11111111-1111-1111-1111-111111111111','d1','p1','mindblown',10,'s1');
+          SQL
+          # this MUST fail — if it succeeds, the ledger is not append-only
+          if psql -h localhost -U postgres -c \
+            "UPDATE rating_event SET tier='notforme' WHERE event_id='11111111-1111-1111-1111-111111111111';" 2>/dev/null; then
+            echo "::error::append-only trigger did not block a tier mutation"
+            exit 1
+          fi
+          echo "append-only enforced ✓"
