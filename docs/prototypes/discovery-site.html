@@ -1,0 +1,1148 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hyprmap — What's heating up right now</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=Inter:wght@400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* ============================================================================
+   HYPRMAP — discovery site (browser + mobile)
+   Layout: desktop = map beside panel. Below 768px = map collapses above a
+   stacked panel. 768px is the enforced breakpoint per the design system spec.
+   ============================================================================ */
+
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+
+/* ─── design tokens (from the Hyprmap design system) ─── */
+:root,[data-theme="dark"]{
+  --bg:#14111F; --surface:#1C1830; --surface2:#262040; --surface3:#302A4E;
+  --border:rgba(255,255,255,.09); --border2:rgba(255,255,255,.16);
+  --text:#F6F3EE; --text2:#B4AEC4; --text3:#736D85;
+  --heat1:#FF4D6D; --heat2:#FF8A3D; --heat3:#FFC53D;
+  --heat-grad:linear-gradient(90deg,#FF4D6D,#FF8A3D,#FFC53D);
+  --accent:#FF8A3D; --accent-dim:rgba(255,138,61,.12); --accent-border:rgba(255,138,61,.35);
+  --teal:#2DD4BF; --teal-dim:rgba(45,212,191,.12);
+  --map-bg:#100D1A; --map-cold:#241E38;
+  --shadow:0 8px 32px rgba(0,0,0,.4); --card-shadow:none;
+}
+[data-theme="light"]{
+  --bg:#FFF8F0; --surface:#FFFFFF; --surface2:#FFF1E4; --surface3:#FFE4CC;
+  --border:rgba(40,20,60,.1); --border2:rgba(40,20,60,.2);
+  --text:#241F33; --text2:#5A5468; --text3:#8B8598;
+  --heat1:#F03E5E; --heat2:#F0762A; --heat3:#E8A82A;
+  --heat-grad:linear-gradient(90deg,#F03E5E,#F0762A,#E8A82A);
+  --accent:#F0762A; --accent-dim:rgba(240,118,42,.1); --accent-border:rgba(240,118,42,.4);
+  --teal:#0D9488; --teal-dim:rgba(13,148,136,.1);
+  --map-bg:#FBEFE2; --map-cold:#EFDCC8;
+  --shadow:0 8px 32px rgba(120,60,20,.12); --card-shadow:0 2px 12px rgba(120,60,20,.06);
+}
+
+body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--text);
+  transition:background .3s,color .3s;overflow:hidden}
+::-webkit-scrollbar{width:6px;height:6px}
+::-webkit-scrollbar-thumb{background:var(--surface3);border-radius:3px}
+::-webkit-scrollbar-track{background:transparent}
+
+/* ─── TOP BAR ─────────────────────────────────────────────────────────────── */
+.topbar{
+  height:60px;display:flex;align-items:center;gap:18px;padding:0 20px;
+  background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(16px);
+  border-bottom:1px solid var(--border);position:relative;z-index:200;
+}
+.logo{font-family:'Syne',sans-serif;font-size:19px;font-weight:800;letter-spacing:-.4px;white-space:nowrap}
+.logo .d{background:var(--heat-grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+
+/* mode switcher */
+.modes{display:flex;gap:3px;background:var(--surface2);border:1px solid var(--border);border-radius:11px;padding:3px}
+.mode{
+  min-height:34px;padding:6px 14px;border:none;border-radius:8px;background:transparent;
+  color:var(--text2);font-family:'Inter',sans-serif;font-size:13px;font-weight:500;
+  cursor:pointer;transition:all .15s;white-space:nowrap;
+}
+.mode:hover{color:var(--text)}
+.mode.active{background:var(--heat-grad);color:#fff;box-shadow:0 2px 8px rgba(255,110,60,.35)}
+
+/* search */
+.search{position:relative;flex:1;max-width:300px;margin-left:auto}
+.search input{
+  width:100%;height:38px;padding:0 14px 0 36px;border-radius:10px;
+  background:var(--surface2);border:1px solid var(--border);color:var(--text);
+  font-family:'Inter',sans-serif;font-size:13px;outline:none;transition:border-color .15s;
+}
+.search input:focus{border-color:var(--accent)}
+.search input::placeholder{color:var(--text3)}
+.search .ico{position:absolute;left:12px;top:50%;transform:translateY(-50%);font-size:13px;opacity:.6;pointer-events:none}
+.ac{
+  position:absolute;top:44px;left:0;right:0;background:var(--surface);
+  border:1px solid var(--border2);border-radius:11px;box-shadow:var(--shadow);
+  overflow:hidden;display:none;z-index:300;
+}
+.ac.show{display:block}
+.ac-item{
+  padding:10px 14px;font-size:13px;cursor:pointer;display:flex;justify-content:space-between;
+  gap:10px;align-items:center;border-bottom:1px solid var(--border);min-height:44px;
+}
+.ac-item:last-child{border-bottom:none}
+.ac-item:hover{background:var(--surface2)}
+.ac-item .st{font-family:'DM Mono',monospace;font-size:10px;color:var(--text3)}
+
+.live{
+  display:flex;align-items:center;gap:6px;padding:5px 11px;border-radius:20px;
+  background:var(--teal-dim);border:1px solid var(--teal);font-size:11px;color:var(--teal);
+  font-family:'DM Mono',monospace;white-space:nowrap;
+}
+.live .dot{width:6px;height:6px;border-radius:50%;background:var(--teal);animation:blink 2s infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+
+.tt{
+  width:38px;height:38px;min-width:38px;border-radius:50%;cursor:pointer;
+  background:var(--surface2);border:1px solid var(--border2);
+  display:flex;align-items:center;justify-content:center;font-size:15px;transition:transform .2s;
+}
+.tt:hover{transform:scale(1.08)}
+
+/* ─── APP SHELL: the responsive split ─────────────────────────────────────── */
+.app{display:grid;grid-template-columns:1fr 420px;height:calc(100vh - 60px)}
+
+/* ─── MAP SIDE ─── */
+.mapside{position:relative;background:var(--map-bg);display:flex;flex-direction:column;
+  overflow:hidden;transition:background .3s}
+.maphead{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;
+  padding:22px 24px 0;z-index:2;flex-wrap:wrap}
+.maptitle{font-family:'Syne',sans-serif;font-size:clamp(20px,2.4vw,30px);font-weight:800;
+  line-height:1.08;letter-spacing:-.5px}
+.maptitle .hl{background:var(--heat-grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.mapsub{font-size:12px;color:var(--text3);margin-top:4px;font-family:'DM Mono',monospace}
+
+.views{display:flex;gap:2px;background:var(--surface);border:1px solid var(--border2);
+  border-radius:10px;padding:3px;box-shadow:var(--card-shadow)}
+.view{min-height:34px;padding:6px 13px;border:none;border-radius:7px;background:transparent;
+  color:var(--text2);font-family:'Inter',sans-serif;font-size:12px;font-weight:500;cursor:pointer;transition:all .15s}
+.view.active{background:var(--surface3);color:var(--text)}
+
+#mapwrap{flex:1;position:relative;min-height:0}
+#usmap{width:100%;height:100%;display:block}
+.state{stroke:var(--map-bg);stroke-width:1.5;cursor:pointer;fill:var(--map-cold);
+  transition:opacity .15s,stroke .15s}
+.state:hover{opacity:.82;stroke:var(--heat2)}
+.state.sel{stroke:var(--heat1);stroke-width:2.5}
+.state.nodata{cursor:default}
+.state.nodata:hover{opacity:1;stroke:var(--map-bg)}
+/* when zoomed into a state, the rest of the country recedes */
+.state.dim{opacity:.28}
+.state.dim:hover{opacity:.5}
+
+/* city markers — only drawn while zoomed into a state */
+.cmark{cursor:pointer}
+.cmark circle{fill:var(--surface);stroke:var(--heat2);stroke-width:2;transition:all .15s;
+  vector-effect:non-scaling-stroke}
+.cmark:hover circle{fill:var(--heat2)}
+.cmark.on circle{fill:var(--heat1);stroke:var(--heat1)}
+/* invisible 44px-equivalent hit area — must not inherit the visible dot's paint */
+.cmark circle.hit{fill:transparent!important;stroke:none!important}
+.cmark text{fill:var(--text);font-family:'Syne',sans-serif;font-weight:700;
+  paint-order:stroke;stroke:var(--map-bg);stroke-width:3px;stroke-linejoin:round;pointer-events:none}
+.cmark.on text{fill:var(--heat1)}
+
+/* back-to-US control, shown only when zoomed */
+.back{
+  position:absolute;top:calc(22px + 62px);left:24px;z-index:4;display:none;align-items:center;gap:7px;
+  min-height:34px;padding:7px 13px;border-radius:9px;cursor:pointer;
+  background:color-mix(in srgb,var(--surface) 92%,transparent);border:1px solid var(--border2);
+  color:var(--text2);font-family:'Inter',sans-serif;font-size:12px;font-weight:500;
+  backdrop-filter:blur(8px);box-shadow:var(--card-shadow);transition:all .15s;
+}
+.back.show{display:flex}
+.back:hover{border-color:var(--accent);color:var(--accent)}
+.crumb .link{cursor:pointer;transition:color .15s}
+.crumb .link:hover{color:var(--accent)}
+
+.legend{
+  position:absolute;bottom:16px;left:24px;z-index:2;display:flex;align-items:center;gap:9px;
+  background:color-mix(in srgb,var(--surface) 88%,transparent);border:1px solid var(--border);
+  border-radius:10px;padding:8px 14px;font-family:'DM Mono',monospace;font-size:10px;
+  color:var(--text3);backdrop-filter:blur(8px);
+}
+.lbar{width:110px;height:8px;border-radius:4px;
+  background:linear-gradient(90deg,var(--map-cold),#E8A82A,#F0762A,#F03E5E)}
+[data-theme="dark"] .lbar{background:linear-gradient(90deg,var(--map-cold),#FFC53D,#FF8A3D,#FF4D6D)}
+
+/* leaderboard overlay */
+.lb{position:absolute;inset:0;z-index:3;overflow-y:auto;padding:16px 24px 24px;
+  background:var(--map-bg);display:none}
+.lb.show{display:block}
+.lbrow{display:flex;align-items:center;gap:14px;background:var(--surface);
+  border:1px solid var(--border);border-radius:14px;padding:12px 16px;margin-bottom:9px;
+  cursor:pointer;transition:border-color .15s,transform .1s;box-shadow:var(--card-shadow);min-height:44px}
+.lbrow:hover{border-color:var(--accent-border);transform:translateX(3px)}
+.lbrank{font-family:'Syne',sans-serif;font-size:18px;font-weight:800;width:30px;text-align:center;color:var(--text3)}
+.lbrank.top{background:var(--heat-grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.lbe{font-size:26px}
+.lbi{flex:1;min-width:0}
+.lbn{font-family:'Syne',sans-serif;font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lbm{font-size:11px;color:var(--text3)}
+.lbs{font-family:'DM Mono',monospace;font-size:12px;font-weight:500;white-space:nowrap;
+  background:var(--heat-grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+
+/* ─── PANEL ─── */
+.panel{background:var(--surface);border-left:1px solid var(--border);
+  display:flex;flex-direction:column;overflow:hidden;transition:background .3s}
+.phead{padding:22px 22px 0}
+.crumb{font-family:'DM Mono',monospace;font-size:10px;text-transform:uppercase;letter-spacing:1px;
+  color:var(--text3);margin-bottom:8px;display:flex;gap:6px;align-items:center}
+.ptitle{font-family:'Syne',sans-serif;font-size:26px;font-weight:800;letter-spacing:-.5px;line-height:1.1}
+.psub{font-size:12px;color:var(--text3);margin-top:5px;font-family:'DM Mono',monospace}
+
+.cities{display:flex;gap:6px;padding:14px 22px 0;overflow-x:auto;scrollbar-width:none}
+.cities::-webkit-scrollbar{display:none}
+.city{flex-shrink:0;min-height:34px;padding:6px 14px;border-radius:20px;font-size:12px;
+  font-weight:500;cursor:pointer;border:1px solid var(--border);background:transparent;
+  color:var(--text2);transition:all .12s;white-space:nowrap}
+.city:hover{border-color:var(--border2);color:var(--text)}
+.city.active{background:var(--accent-dim);border-color:var(--accent);color:var(--accent)}
+
+.filter{margin:12px 22px 0;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.fp{font-family:'Syne',sans-serif;font-weight:700;font-size:12px;padding:6px 12px;border-radius:18px;
+  background:var(--heat-grad);color:#fff;box-shadow:0 2px 10px rgba(255,110,60,.3)}
+.fx{min-height:30px;padding:5px 11px;border-radius:18px;border:1px solid var(--border2);
+  background:transparent;color:var(--text3);font-family:'DM Mono',monospace;font-size:10.5px;
+  cursor:pointer;transition:all .12s}
+.fx:hover{border-color:var(--heat1);color:var(--heat1)}
+
+.ac-group{font-family:'DM Mono',monospace;font-size:9px;letter-spacing:1.2px;text-transform:uppercase;
+  color:var(--text3);padding:8px 14px 4px;background:var(--surface2);border-bottom:1px solid var(--border)}
+.ac-item.cat{background:var(--accent-dim)}
+.ac-item.cat:hover{background:var(--accent-border)}
+.ac-item b{color:var(--accent)}
+
+.insight{
+  margin:14px 22px 0;border-radius:11px;padding:11px 14px;font-size:12px;color:var(--text2);
+  background:var(--accent-dim);border:1px solid var(--accent-border);position:relative;
+  overflow:hidden;display:flex;gap:9px;align-items:flex-start;line-height:1.5;
+}
+.insight::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--heat-grad)}
+.insight strong{color:var(--accent)}
+
+.cards{flex:1;overflow-y:auto;padding:14px 22px 22px;min-height:0}
+.eyebrow{font-family:'DM Mono',monospace;font-size:10px;text-transform:uppercase;letter-spacing:1.5px;
+  color:var(--text3);margin-bottom:10px;display:flex;align-items:center;gap:8px}
+.eyebrow::after{content:'';flex:1;height:1px;background:var(--border)}
+
+.card{background:var(--surface2);border:1px solid var(--border);border-radius:14px;
+  padding:13px 15px;margin-bottom:9px;transition:all .15s;position:relative;overflow:hidden;
+  box-shadow:var(--card-shadow)}
+.card:hover{border-color:var(--accent-border);transform:translateY(-1px)}
+.card.top::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--heat-grad)}
+.ctop{display:flex;align-items:flex-start;gap:11px}
+.rank{font-family:'Syne',sans-serif;font-size:13px;font-weight:800;color:var(--text3);min-width:16px;padding-top:3px}
+.rank.hot{background:var(--heat-grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.cico{width:40px;height:40px;border-radius:10px;background:var(--surface3);display:flex;
+  align-items:center;justify-content:center;font-size:20px;flex-shrink:0}
+.cinfo{flex:1;min-width:0}
+.cname{font-family:'Syne',sans-serif;font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cmeta{font-size:11px;color:var(--text3);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cright{text-align:right;flex-shrink:0}
+.crate{font-family:'Syne',sans-serif;font-size:16px;font-weight:800}
+.crev{font-size:10px;color:var(--text3);font-family:'DM Mono',monospace}
+
+.cbot{margin-top:9px;display:flex;align-items:center;gap:9px}
+.vel{flex:1}
+.vlab{display:flex;justify-content:space-between;font-size:9px;color:var(--text3);
+  font-family:'DM Mono',monospace;margin-bottom:3px}
+.vbar{height:4px;background:var(--surface3);border-radius:2px;overflow:hidden}
+.vfill{height:100%;border-radius:2px;background:var(--heat-grad);transition:width .5s ease}
+.badge{font-size:9px;font-family:'DM Mono',monospace;padding:3px 8px;border-radius:5px;
+  white-space:nowrap;font-weight:500}
+.b-hot{background:var(--accent-dim);color:var(--accent);border:1px solid var(--accent-border)}
+.b-up{background:var(--teal-dim);color:var(--teal);border:1px solid var(--teal)}
+
+/* card actions — the North Star metric lives here */
+.acts{display:flex;gap:6px;margin-top:10px;padding-top:10px;border-top:1px solid var(--border)}
+.act{
+  flex:1;min-height:34px;padding:7px 8px;border-radius:8px;border:1px solid var(--border2);
+  background:transparent;color:var(--text2);font-family:'Inter',sans-serif;font-size:11.5px;
+  font-weight:500;cursor:pointer;transition:all .12s;display:flex;align-items:center;
+  justify-content:center;gap:5px;
+}
+.act:hover{border-color:var(--accent);color:var(--accent)}
+.act.saved{border-color:var(--teal);color:var(--teal);background:var(--teal-dim)}
+
+.empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  padding:36px;text-align:center;gap:9px}
+.empty-e{font-size:38px;opacity:.35}
+.empty-t{font-family:'Syne',sans-serif;font-weight:700;font-size:15px;color:var(--text2)}
+.empty-b{font-size:12px;color:var(--text3);max-width:220px;line-height:1.6}
+
+.tip{position:fixed;background:var(--surface);border:1px solid var(--border2);border-radius:9px;
+  padding:8px 12px;font-size:12px;pointer-events:none;opacity:0;transition:opacity .12s;
+  z-index:400;box-shadow:var(--shadow)}
+.tip-n{font-weight:600}
+.tip-s{font-family:'DM Mono',monospace;font-size:10px;margin-top:2px;
+  background:var(--heat-grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+
+.toast{position:fixed;left:50%;bottom:26px;transform:translate(-50%,20px);z-index:500;
+  background:var(--surface);border:1px solid var(--teal);border-radius:12px;padding:11px 18px;
+  font-size:13px;color:var(--text);box-shadow:var(--shadow);opacity:0;pointer-events:none;
+  transition:all .3s;display:flex;align-items:center;gap:9px}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.toast .c{color:var(--teal);font-weight:700}
+
+/* ═══ RESPONSIVE: the 768px breakpoint (enforced per the design system) ═══ */
+@media(max-width:768px){
+  body{overflow:auto}
+  .topbar{flex-wrap:wrap;height:auto;padding:10px 14px;gap:10px}
+  .search{order:3;max-width:none;flex-basis:100%;margin-left:0}
+  .modes{order:2;overflow-x:auto;scrollbar-width:none}
+  .modes::-webkit-scrollbar{display:none}
+  .live{display:none}
+  /* map collapses ABOVE the list rather than shrinking to uselessness */
+  .app{grid-template-columns:1fr;height:auto}
+  .mapside{height:44vh;min-height:300px}
+  .maphead{padding:14px 16px 0}
+  .legend{left:16px;bottom:10px}
+  .panel{border-left:none;border-top:1px solid var(--border);height:auto}
+  .cards{overflow:visible}
+  .phead,.cities,.insight,.cards,.filter{padding-left:16px;padding-right:16px}
+  .insight,.filter{margin-left:16px;margin-right:16px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="logo">hypr<span class="d">·</span>map</div>
+  <div class="modes" id="modes"></div>
+  <div class="search">
+    <span class="ico">🔍</span>
+    <input id="q" type="text" placeholder="Search a dish or city…" autocomplete="off"
+           oninput="onSearch(this.value)" onblur="setTimeout(hideAC,150)">
+    <div class="ac" id="ac"></div>
+  </div>
+  <div class="live"><span class="dot"></span>Live</div>
+  <button class="tt" id="tt" onclick="toggleTheme()" aria-label="Switch theme">🌙</button>
+</header>
+
+<div class="app">
+  <!-- MAP -->
+  <div class="mapside">
+    <div class="maphead">
+      <div>
+        <div class="maptitle">Where <span class="hl" id="modeword">dishes</span> are heating up</div>
+        <div class="mapsub" id="fresh">updated 2 min ago</div>
+      </div>
+      <div class="views">
+        <button class="view active" onclick="setView('map',this)">🗺️ Heat map</button>
+        <button class="view" onclick="setView('lb',this)">📋 Leaderboard</button>
+      </div>
+    </div>
+
+    <div id="mapwrap">
+      <svg id="usmap" viewBox="0 0 960 580" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">
+        <path class="state" data-code="WA" data-name="Washington" d="M 95 75 L 220 63 L 225 78 L 210 90 L 215 110 L 185 115 L 165 105 L 100 120 Z"/>
+        <path class="state" data-code="OR" data-name="Oregon" d="M 100 120 L 165 105 L 185 115 L 215 110 L 220 175 L 95 185 Z"/>
+        <path class="state" data-code="CA" data-name="California" d="M 95 185 L 220 175 L 235 230 L 245 310 L 215 360 L 175 380 L 150 360 L 130 310 L 90 260 Z"/>
+        <path class="state" data-code="NV" data-name="Nevada" d="M 220 175 L 270 168 L 285 260 L 265 310 L 215 360 L 245 310 L 235 230 Z"/>
+        <path class="state nodata" data-code="ID" data-name="Idaho" d="M 215 110 L 270 100 L 275 145 L 285 175 L 270 168 L 220 175 L 215 110 Z"/>
+        <path class="state nodata" data-code="MT" data-name="Montana" d="M 220 63 L 380 55 L 385 130 L 275 145 L 270 100 L 215 110 L 210 90 L 225 78 Z"/>
+        <path class="state nodata" data-code="WY" data-name="Wyoming" d="M 275 145 L 385 130 L 390 200 L 285 205 L 285 175 Z"/>
+        <path class="state" data-code="CO" data-name="Colorado" d="M 285 205 L 390 200 L 395 270 L 285 275 Z"/>
+        <path class="state nodata" data-code="UT" data-name="Utah" d="M 270 168 L 285 175 L 285 205 L 285 275 L 250 272 L 245 230 L 265 310 L 285 260 Z"/>
+        <path class="state" data-code="AZ" data-name="Arizona" d="M 245 310 L 265 310 L 285 275 L 330 280 L 325 370 L 265 375 L 215 360 Z"/>
+        <path class="state nodata" data-code="NM" data-name="New Mexico" d="M 285 275 L 395 270 L 400 360 L 325 370 L 330 280 Z"/>
+        <path class="state nodata" data-code="ND" data-name="North Dakota" d="M 385 55 L 500 50 L 505 115 L 385 120 L 385 55 Z"/>
+        <path class="state nodata" data-code="SD" data-name="South Dakota" d="M 385 120 L 505 115 L 510 180 L 390 185 L 385 120 Z"/>
+        <path class="state nodata" data-code="NE" data-name="Nebraska" d="M 390 185 L 510 180 L 515 240 L 390 248 L 390 185 Z"/>
+        <path class="state nodata" data-code="KS" data-name="Kansas" d="M 390 248 L 515 240 L 515 295 L 390 300 L 390 248 Z"/>
+        <path class="state nodata" data-code="OK" data-name="Oklahoma" d="M 390 300 L 515 295 L 520 340 L 445 345 L 415 355 L 400 360 L 395 270 L 390 300 Z"/>
+        <path class="state" data-code="TX" data-name="Texas" d="M 400 360 L 415 355 L 445 345 L 520 340 L 545 385 L 555 430 L 530 470 L 490 485 L 455 500 L 430 480 L 400 450 L 390 420 L 395 385 L 400 360 Z"/>
+        <path class="state" data-code="MN" data-name="Minnesota" d="M 500 50 L 575 48 L 578 90 L 570 130 L 505 130 L 505 115 L 500 50 Z"/>
+        <path class="state nodata" data-code="IA" data-name="Iowa" d="M 505 130 L 570 130 L 575 185 L 510 190 L 505 130 Z"/>
+        <path class="state" data-code="MO" data-name="Missouri" d="M 510 190 L 575 185 L 585 250 L 570 290 L 515 295 L 510 240 L 510 190 Z"/>
+        <path class="state nodata" data-code="AR" data-name="Arkansas" d="M 515 295 L 570 290 L 575 345 L 520 345 L 515 295 Z"/>
+        <path class="state" data-code="LA" data-name="Louisiana" d="M 520 345 L 575 345 L 580 385 L 555 405 L 530 405 L 520 390 L 520 345 Z"/>
+        <path class="state nodata" data-code="WI" data-name="Wisconsin" d="M 570 130 L 610 120 L 620 160 L 600 185 L 575 185 L 570 130 Z"/>
+        <path class="state" data-code="IL" data-name="Illinois" d="M 575 185 L 600 185 L 610 240 L 605 290 L 585 295 L 585 250 L 575 185 Z"/>
+        <path class="state" data-code="MI" data-name="Michigan" d="M 610 120 L 655 110 L 665 150 L 640 165 L 620 160 L 610 120 Z"/>
+        <path class="state nodata" data-code="IN" data-name="Indiana" d="M 610 185 L 640 185 L 640 240 L 610 245 L 600 185 L 610 185 Z"/>
+        <path class="state" data-code="OH" data-name="Ohio" d="M 640 185 L 680 180 L 685 240 L 640 240 L 640 185 Z"/>
+        <path class="state nodata" data-code="KY" data-name="Kentucky" d="M 605 290 L 680 285 L 685 310 L 635 320 L 585 315 L 585 295 L 605 290 Z"/>
+        <path class="state" data-code="TN" data-name="Tennessee" d="M 585 315 L 635 320 L 685 310 L 690 335 L 635 340 L 575 345 L 570 325 L 585 315 Z"/>
+        <path class="state nodata" data-code="MS" data-name="Mississippi" d="M 565 345 L 575 345 L 575 390 L 555 405 L 555 375 L 565 345 Z"/>
+        <path class="state nodata" data-code="AL" data-name="Alabama" d="M 620 340 L 650 340 L 650 405 L 625 410 L 610 395 L 605 355 L 620 340 Z"/>
+        <path class="state" data-code="GA" data-name="Georgia" d="M 650 340 L 690 335 L 700 380 L 690 420 L 665 430 L 650 405 L 650 340 Z"/>
+        <path class="state" data-code="FL" data-name="Florida" d="M 650 405 L 665 430 L 690 420 L 700 455 L 695 490 L 680 510 L 655 520 L 625 510 L 615 480 L 625 440 L 625 410 L 650 405 Z"/>
+        <path class="state nodata" data-code="SC" data-name="South Carolina" d="M 690 335 L 720 330 L 730 360 L 700 380 L 690 335 Z"/>
+        <path class="state" data-code="NC" data-name="North Carolina" d="M 685 300 L 730 295 L 740 315 L 720 330 L 690 335 L 685 310 L 685 300 Z"/>
+        <path class="state nodata" data-code="VA" data-name="Virginia" d="M 680 265 L 735 260 L 740 285 L 730 295 L 685 300 L 680 285 L 680 265 Z"/>
+        <path class="state nodata" data-code="WV" data-name="West Virginia" d="M 680 240 L 715 238 L 720 265 L 735 260 L 680 265 L 680 240 Z"/>
+        <path class="state" data-code="PA" data-name="Pennsylvania" d="M 685 205 L 735 200 L 740 235 L 715 238 L 680 240 L 680 205 L 685 205 Z"/>
+        <path class="state" data-code="NY" data-name="New York" d="M 680 175 L 740 165 L 745 200 L 735 200 L 685 205 L 680 175 Z"/>
+        <path class="state nodata" data-code="NJ" data-name="New Jersey" d="M 740 200 L 755 198 L 758 220 L 740 225 L 740 200 Z"/>
+        <path class="state nodata" data-code="MD" data-name="Maryland" d="M 715 238 L 740 235 L 745 248 L 730 255 L 720 250 L 715 238 Z"/>
+        <path class="state nodata" data-code="DE" data-name="Delaware" d="M 745 225 L 755 222 L 755 240 L 745 242 L 745 225 Z"/>
+        <path class="state nodata" data-code="CT" data-name="Connecticut" d="M 748 180 L 760 178 L 760 195 L 748 196 Z"/>
+        <path class="state" data-code="MA" data-name="Massachusetts" d="M 735 165 L 770 160 L 773 178 L 748 180 L 735 165 Z"/>
+        <path class="state nodata" data-code="VT" data-name="Vermont" d="M 740 145 L 752 143 L 752 165 L 740 165 Z"/>
+        <path class="state nodata" data-code="ME" data-name="Maine" d="M 765 120 L 800 118 L 800 155 L 770 160 L 765 140 L 765 120 Z"/>
+        <path class="state" data-code="AK" data-name="Alaska" d="M 60 430 L 130 420 L 155 445 L 150 490 L 120 505 L 80 500 L 55 470 L 60 430 Z"/>
+        <path class="state nodata" data-code="HI" data-name="Hawaii" d="M 200 490 L 220 488 L 225 502 L 215 510 L 200 505 Z"/>
+        <circle id="pulse" r="6" fill="#FF4D6D" opacity=".7" style="pointer-events:none">
+          <animate attributeName="r" values="6;14;6" dur="2.2s" repeatCount="indefinite"/>
+          <animate attributeName="opacity" values="0.7;0;0.7" dur="2.2s" repeatCount="indefinite"/>
+        </circle>
+        <g id="marks"></g>
+      </svg>
+      <button class="back" id="back" onclick="backToUS()">← All states</button>
+      <div class="lb" id="lbwrap"></div>
+    </div>
+
+    <div class="legend">
+      <span>cool</span><div class="lbar"></div><span>on fire</span>
+    </div>
+  </div>
+
+  <!-- PANEL -->
+  <div class="panel">
+    <div class="phead">
+      <div class="crumb">
+        <span class="link" onclick="backToUS()">United States</span>
+        <span id="csep" style="display:none;opacity:.5">›</span>
+        <span class="link" id="cstate" style="color:var(--text2)" onclick="selState&&selectState(selState)"></span>
+        <span id="csep2" style="display:none;opacity:.5">›</span>
+        <span id="ccity" style="color:var(--accent)"></span>
+      </div>
+      <div class="ptitle" id="ptitle">United States</div>
+      <div class="psub" id="psub">hottest dishes in the country</div>
+    </div>
+    <div class="filter" id="filter" style="display:none"></div>
+    <div class="cities" id="cities" style="display:none"></div>
+    <div class="insight" id="insight" style="display:none"></div>
+    <div class="cards" id="cards">
+      <div class="empty">
+        <div class="empty-e">🔥</div>
+        <div class="empty-t">Nothing selected yet</div>
+        <div class="empty-b">Hotter states glow pink on the map. Click one to see what's driving the heat.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="tip" id="tip"><div class="tip-n" id="tipn"></div><div class="tip-s" id="tips"></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ============================================================================
+   Data. In production this comes from GET /v1/states, /v1/cities/{city}/trending
+   — the shape here matches those contracts (score, velocity, badge, freshness).
+   ============================================================================ */
+const MODES=[{k:'dishes',label:'🍽️ Dishes'},{k:'hotels',label:'🏨 Hotels'},
+             {k:'bars',label:'🍸 Bars'},{k:'experiences',label:'🎟️ Experiences'}];
+
+const DATA={
+  dishes:{
+    scores:{WA:91,OR:57,CA:96,NV:42,CO:58,AZ:88,TX:97,MN:40,MO:54,LA:83,IL:93,MI:71,OH:45,TN:62,GA:86,FL:94,NC:47,PA:66,NY:98,MA:60,AK:38},
+    states:{
+      AZ:{name:'Arizona',insight:'A James Beard nomination made Sonoran hot dogs the most nationally searched dish this week.',cities:{
+        'Phoenix':[{n:'Sonoran Hot Dog',m:'Only here',r:4.8,rev:'11k',v:96,b:'hot',e:'🌭'},
+                   {n:'Fry Bread Tacos',m:'Cultural spots',r:4.8,rev:'5.2k',v:93,b:'hot',e:'🫓'},
+                   {n:'Green Corn Tamales',m:'Seasonal · summer only',r:4.7,rev:'3.4k',v:84,b:'up',e:'🫔'}],
+        'Gilbert':[{n:'Birria Taco',m:'Gilbert Rd · El Norteño',r:4.9,rev:'1.2k',v:97,b:'hot',e:'🌮'},
+                   {n:'Carbonara',m:'Downtown · Nonna\'s Table',r:4.8,rev:'890',v:88,b:'hot',e:'🍝'},
+                   {n:'Brisket Plate',m:'Heritage District',r:4.8,rev:'1.4k',v:85,b:'up',e:'🥩'}],
+        'Tucson':[{n:'Sonoran Cheese Crisp',m:'Tucson original',r:4.9,rev:'8.7k',v:98,b:'hot',e:'🧀'},
+                  {n:'Carne Seca',m:'Since 1922',r:4.8,rev:'6.3k',v:94,b:'hot',e:'🥩'}]}},
+      NY:{name:'New York',insight:'A Detroit-style newcomer in Crown Heights drove a 900% spike in slice mentions this week.',cities:{
+        'New York City':[{n:'NYC Pizza Slice',m:'Classic fold · Religion',r:4.9,rev:'42k',v:99,b:'hot',e:'🍕'},
+                         {n:'Halal Cart Chicken & Rice',m:'53rd & 6th · Legend',r:4.8,rev:'28k',v:97,b:'hot',e:'🍚'},
+                         {n:'Bagel with Lox',m:'Lower East Side',r:4.9,rev:'15k',v:95,b:'hot',e:'🥯'},
+                         {n:'Chopped Cheese',m:'Harlem bodega · Real NY',r:4.7,rev:'8.2k',v:90,b:'hot',e:'🥪'}],
+        'Buffalo':[{n:'Buffalo Wings — Original',m:'Anchor Bar · Birthplace',r:4.8,rev:'18k',v:96,b:'hot',e:'🍗'},
+                   {n:'Beef on Weck',m:'Local only',r:4.8,rev:'7.6k',v:93,b:'hot',e:'🥩'}]}},
+      TX:{name:'Texas',insight:'A celebrity visit to Franklin BBQ drove a 400% mention spike this week alone.',cities:{
+        'Austin':[{n:'Franklin BBQ Brisket',m:'East Austin · 5am queue',r:5.0,rev:'22k',v:99,b:'hot',e:'🥩'},
+                  {n:'Breakfast Tacos',m:'Citywide staple',r:4.9,rev:'18k',v:98,b:'hot',e:'🌮'},
+                  {n:'Queso Fundido',m:'South Congress',r:4.6,rev:'5.1k',v:76,b:'up',e:'🧀'}],
+        'San Antonio':[{n:'Puffy Tacos',m:'SA original · Must try',r:4.9,rev:'12k',v:99,b:'hot',e:'🌮'},
+                       {n:'Tamales',m:'West Side tradition',r:4.8,rev:'8.9k',v:95,b:'hot',e:'🫔'}]}},
+      CA:{name:'California',insight:'A Boyle Heights birria spot appeared in a streaming food doc, spiking mentions 8x overnight.',cities:{
+        'Los Angeles':[{n:'Birria Tacos',m:'Boyle Heights · Dipped',r:4.9,rev:'8.4k',v:98,b:'hot',e:'🌮'},
+                       {n:'Korean Fried Chicken',m:'Koreatown',r:4.8,rev:'6.1k',v:93,b:'hot',e:'🍗'},
+                       {n:'Matcha Croissant',m:'Silver Lake',r:4.5,rev:'2.3k',v:74,b:'up',e:'🥐'}],
+        'San Francisco':[{n:'Mission Burrito',m:'The Mission · Classic',r:4.9,rev:'9.2k',v:97,b:'hot',e:'🌯'},
+                         {n:'Dungeness Crab',m:'Wharf · Seasonal',r:4.8,rev:'5.5k',v:88,b:'hot',e:'🦀'}]}},
+      WA:{name:'Washington',insight:'Birria ramen, a Seattle-only fusion mashup, is up 340% in mentions this week after a viral food-tour video.',cities:{
+        'Seattle':[{n:'Birria Ramen',m:'Capitol Hill · Viral fusion',r:4.9,rev:'2.8k',v:98,b:'hot',e:'🍜'},
+                   {n:'Dungeness Crab Roll',m:'Pike Place · Seasonal',r:4.8,rev:'4.1k',v:91,b:'hot',e:'🦀'},
+                   {n:'Salmon Candy',m:'Pike Place · Smoked & glazed',r:4.7,rev:'2.4k',v:82,b:'up',e:'🐟'}]}},
+      IL:{name:'Illinois',insight:'A hit TV kitchen drama drove a 700% surge in Italian beef search and review volume.',cities:{
+        'Chicago':[{n:'Deep Dish Pizza',m:'The real deal',r:4.9,rev:'34k',v:99,b:'hot',e:'🍕'},
+                   {n:'Italian Beef Sandwich',m:'Dipped, always',r:4.9,rev:'18k',v:96,b:'hot',e:'🥩'},
+                   {n:'Chicago-style Hot Dog',m:'No ketchup · City rule',r:4.8,rev:'22k',v:97,b:'hot',e:'🌭'}]}},
+      FL:{name:'Florida',insight:'Little Havana Cuban sandwiches are up 560% after a wave of food-creator visits this month.',cities:{
+        'Miami':[{n:'Cuban Sandwich',m:'Calle Ocho · The original',r:4.9,rev:'16k',v:99,b:'hot',e:'🥪'},
+                 {n:'Stone Crab Claws',m:'Seasonal icon',r:4.9,rev:'8.4k',v:97,b:'hot',e:'🦀'}],
+        'Key West':[{n:'Key Lime Pie',m:'The only real one',r:5.0,rev:'9.8k',v:99,b:'hot',e:'🥧'}]}},
+      GA:{name:'Georgia',insight:'A new spot from a TV cooking-competition winner is booked two weeks out.',cities:{
+        'Atlanta':[{n:'Fried Chicken + Waffles',m:'Southern icon',r:4.9,rev:'12k',v:98,b:'hot',e:'🍗'},
+                   {n:'Peach Cobbler',m:'Seasonal best',r:4.8,rev:'7.3k',v:95,b:'hot',e:'🍑'}],
+        'Savannah':[{n:'Shrimp & Grits',m:'Award-winning',r:4.9,rev:'8.9k',v:99,b:'hot',e:'🦐'}]}},
+      LA:{name:'Louisiana',insight:'Festival season has French Quarter classics running 3x their normal review volume.',cities:{
+        'New Orleans':[{n:'Beignets',m:'Café du Monde · Iconic',r:4.8,rev:'24k',v:92,b:'hot',e:'🍩'},
+                       {n:'Gumbo',m:'French Quarter',r:4.8,rev:'11k',v:88,b:'hot',e:'🍲'}]}},
+      TN:{name:'Tennessee',insight:'Hot chicken tourism keeps climbing, with wait times hitting record lengths.',cities:{
+        'Nashville':[{n:'Hot Chicken',m:'Cayenne heat levels',r:4.8,rev:'19k',v:91,b:'hot',e:'🌶️'}]}},
+      MI:{name:'Michigan',insight:'Detroit-style pizza keeps winning national attention, up 180% year over year.',cities:{
+        'Detroit':[{n:'Detroit-Style Pizza',m:'Square, crispy edges',r:4.8,rev:'9.1k',v:90,b:'hot',e:'🍕'}]}},
+      PA:{name:'Pennsylvania',insight:'The roast pork sandwich is finally getting its due, outpacing cheesesteak in local mentions.',cities:{
+        'Philadelphia':[{n:'Cheesesteak',m:'Whiz wit · The classic',r:4.7,rev:'31k',v:88,b:'hot',e:'🥩'}]}},
+      MA:{name:'Massachusetts',insight:'Summer lobster roll season has arrived early, mentions up 220%.',cities:{
+        'Boston':[{n:'Lobster Roll',m:'Hot buttered vs cold mayo',r:4.8,rev:'14k',v:86,b:'hot',e:'🦞'}]}},
+      CO:{name:'Colorado',insight:'Green chile everything is Denver\'s fastest riser this month.',cities:{
+        'Denver':[{n:'Green Chile Burrito',m:'Denver style',r:4.7,rev:'5.6k',v:74,b:'up',e:'🌯'}]}},
+      OR:{name:'Oregon',insight:'Cart pods are rebounding hard after several new pods opened this spring.',cities:{
+        'Portland':[{n:'Food Cart Pod Crawl',m:'Citywide · 500+ carts',r:4.7,rev:'8.3k',v:76,b:'up',e:'🚚'}]}},
+      MO:{name:'Missouri',insight:'St. Louis originals are trending as regional food pride content takes off.',cities:{
+        'St. Louis':[{n:'Toasted Ravioli',m:'The Hill · STL original',r:4.6,rev:'4.8k',v:68,b:'up',e:'🥟'}]}},
+      NC:{name:'North Carolina',insight:'Vinegar-style BBQ is gaining on Texas-style in national conversation.',cities:{
+        'Asheville':[{n:'Whole Hog BBQ',m:'Eastern style · Vinegar',r:4.7,rev:'6.4k',v:78,b:'up',e:'🐖'}]}},
+      OH:{name:'Ohio',insight:'Cleveland comfort classics are riding a steady rise.',cities:{
+        'Cleveland':[{n:'Polish Boy',m:'Kielbasa + fries + slaw',r:4.6,rev:'3.2k',v:70,b:'up',e:'🌭'}]}},
+      MN:{name:'Minnesota',insight:'The Juicy Lucy rivalry is heating up again between the original claimants.',cities:{
+        'Minneapolis':[{n:'Juicy Lucy',m:'Cheese inside the patty',r:4.6,rev:'6.1k',v:64,b:'up',e:'🍔'}]}},
+      NV:{name:'Nevada',insight:'Vintage Vegas dining is having a nostalgia-driven comeback.',cities:{
+        'Las Vegas':[{n:'Shrimp Cocktail',m:'Vintage Vegas · 99¢ legacy',r:4.4,rev:'3.8k',v:58,b:'up',e:'🍤'}]}},
+      AK:{name:'Alaska',insight:'Summer tourism season is lifting Anchorage street food.',cities:{
+        'Anchorage':[{n:'Reindeer Sausage',m:'Downtown carts',r:4.5,rev:'2.1k',v:52,b:'up',e:'🦌'}]}},
+    }},
+  hotels:{
+    scores:{WA:88,CA:92,NV:70,AZ:95,TX:93,IL:84,NY:96,FL:97,GA:90,LA:78,CO:72,TN:68,PA:64,MA:66,MI:58,OR:56},
+    states:{
+      AZ:{name:'Arizona',insight:'Sedona wellness retreats are having their biggest spring in 3 years after a travel-magazine feature.',cities:{
+        'Sedona':[{n:'Enchantment Resort',m:'Boynton Canyon',r:4.9,rev:'2.8k',v:99,b:'hot',e:'🔮'},
+                  {n:'L\'Auberge de Sedona',m:'Oak Creek riverside',r:4.8,rev:'3.3k',v:96,b:'hot',e:'🌿'}],
+        'Scottsdale':[{n:'The Phoenician',m:'Camelback resort',r:4.9,rev:'5.4k',v:98,b:'hot',e:'🌟'},
+                      {n:'Hotel Valley Ho',m:'Mid-century icon',r:4.7,rev:'2.6k',v:88,b:'hot',e:'🏊'}]}},
+      NY:{name:'New York',insight:'Williamsburg boutiques are up 180% on concert season and new restaurant openings.',cities:{
+        'New York City':[{n:'The Ned NoMad',m:'Members club',r:4.8,rev:'1.4k',v:96,b:'hot',e:'🎭'},
+                         {n:'The Standard High Line',m:'Meatpacking views',r:4.7,rev:'3.5k',v:90,b:'hot',e:'🗽'}]}},
+      FL:{name:'Florida',insight:'Key West is seeing a rare off-season surge after a travel-influencer collab.',cities:{
+        'Miami':[{n:'The Setai',m:'Collins Ave · Ultra-lux',r:4.9,rev:'2.1k',v:97,b:'hot',e:'🌟'},
+                 {n:'1 Hotel South Beach',m:'Eco-luxury',r:4.8,rev:'3.6k',v:95,b:'hot',e:'🌊'}]}},
+      TX:{name:'Texas',insight:'Hotel Emma remains the hottest hotel in the state, with reviews running 5x baseline.',cities:{
+        'San Antonio':[{n:'Hotel Emma',m:'Pearl District brewery',r:4.9,rev:'4.8k',v:99,b:'hot',e:'🍺'}],
+        'Austin':[{n:'Hotel Magdalena',m:'South Congress',r:4.8,rev:'2.9k',v:96,b:'hot',e:'🤠'}]}},
+      WA:{name:'Washington',insight:'Ballard boutiques are up 210% this month after a wave of new openings near the locks.',cities:{
+        'Seattle':[{n:'Hotel Ballard',m:'Ballard · Boutique',r:4.8,rev:'1.2k',v:94,b:'hot',e:'⚓'},
+                   {n:'Fairmont Olympic',m:'Downtown · Grand dame',r:4.8,rev:'5.6k',v:90,b:'hot',e:'🌟'}]}},
+      CA:{name:'California',insight:'Coronado is peaking early this summer, del Coronado bookings up 240%.',cities:{
+        'San Diego':[{n:'Hotel del Coronado',m:'1888 icon',r:4.9,rev:'12k',v:97,b:'hot',e:'🏰'}]}},
+      GA:{name:'Georgia',insight:'A streaming travel series tripled Savannah hotel bookings.',cities:{
+        'Savannah':[{n:'The Kehoe House',m:'Romantic inn',r:4.9,rev:'1.3k',v:97,b:'hot',e:'🌹'}]}},
+      IL:{name:'Illinois',insight:'Fulton Market boutiques are the Midwest\'s fastest-rising hotel category.',cities:{
+        'Chicago':[{n:'The Hoxton',m:'West Loop scene',r:4.7,rev:'2.3k',v:91,b:'hot',e:'🍕'}]}},
+      LA:{name:'Louisiana',insight:'Converted-church boutique stays are the most-shared NOLA lodging content.',cities:{
+        'New Orleans':[{n:'Hotel Peter & Paul',m:'Marigny · Converted church',r:4.8,rev:'1.6k',v:89,b:'hot',e:'⛪'}]}},
+      NV:{name:'Nevada',insight:'The newest Strip tower is still riding its opening-year wave.',cities:{
+        'Las Vegas':[{n:'Fontainebleau',m:'Strip · Newest tower',r:4.6,rev:'8.2k',v:82,b:'hot',e:'🎰'}]}},
+      CO:{name:'Colorado',insight:'Union Station stays keep climbing with summer rail tourism.',cities:{
+        'Denver':[{n:'The Crawford',m:'Union Station',r:4.7,rev:'2.9k',v:76,b:'up',e:'🚂'}]}},
+      MA:{name:'Massachusetts',insight:'Back Bay luxury is up on summer conference season.',cities:{
+        'Boston':[{n:'The Newbury',m:'Back Bay classic',r:4.8,rev:'2.2k',v:80,b:'hot',e:'🏛️'}]}},
+      TN:{name:'Tennessee',insight:'Music-themed stays keep pace with record tourism.',cities:{
+        'Nashville':[{n:'The Graduate',m:'Midtown · Playful',r:4.6,rev:'3.4k',v:74,b:'up',e:'🎸'}]}},
+      PA:{name:'Pennsylvania',insight:'Rittenhouse Square hotels rising ahead of summer events.',cities:{
+        'Philadelphia':[{n:'The Rittenhouse',m:'Square views',r:4.8,rev:'2.7k',v:71,b:'up',e:'🌳'}]}},
+      MI:{name:'Michigan',insight:'Design-brand hotels lead Detroit\'s steady climb.',cities:{
+        'Detroit':[{n:'Shinola Hotel',m:'Downtown design',r:4.7,rev:'2.3k',v:66,b:'up',e:'⌚'}]}},
+      OR:{name:'Oregon',insight:'Portland hotels seeing steady recovery led by Old Town.',cities:{
+        'Portland':[{n:'The Hoxton Portland',m:'Old Town',r:4.6,rev:'1.7k',v:63,b:'up',e:'🌲'}]}},
+    }},
+  bars:{
+    scores:{WA:85,CA:90,TX:92,IL:80,NY:95,FL:88,GA:74,LA:96,AZ:70,NV:86,CO:62,TN:78,MA:64,PA:60,OR:66},
+    states:{
+      LA:{name:'Louisiana',insight:'Cocktail week has the French Quarter running triple its normal review volume.',cities:{
+        'New Orleans':[{n:'The Sazerac Bar',m:'Roosevelt Hotel · Icon',r:4.8,rev:'4.2k',v:96,b:'hot',e:'🥃'},
+                       {n:'Cure',m:'Freret St · Craft pioneer',r:4.8,rev:'2.1k',v:93,b:'hot',e:'🍸'},
+                       {n:'Carousel Bar',m:'Hotel Monteleone · Spinning',r:4.7,rev:'6.8k',v:90,b:'hot',e:'🎠'}]}},
+      NY:{name:'New York',insight:'The World\'s 50 Best list dropped this month, and the winners are slammed.',cities:{
+        'New York City':[{n:'Double Chicken Please',m:'LES · World\'s 50 Best',r:4.9,rev:'3.4k',v:98,b:'hot',e:'🐔'},
+                         {n:'Attaboy',m:'Lower East Side · No menu',r:4.8,rev:'2.7k',v:92,b:'hot',e:'🥃'}]}},
+      TX:{name:'Texas',insight:'Rainey Street bars are hitting peak season capacity every weekend.',cities:{
+        'Austin':[{n:'Midnight Cowboy',m:'6th St · Reservation only',r:4.9,rev:'3.1k',v:97,b:'hot',e:'🤠'},
+                  {n:'The Roosevelt Room',m:'Craft cocktails',r:4.8,rev:'2.4k',v:93,b:'hot',e:'🥃'}]}},
+      CA:{name:'California',insight:'DTLA speakeasies are trending 280% as underground cocktail culture surges.',cities:{
+        'Los Angeles':[{n:'Death & Co LA',m:'Award-winning',r:4.9,rev:'2.4k',v:96,b:'hot',e:'🥃'},
+                       {n:'The Walker Inn',m:'Reservation-only omakase bar',r:4.8,rev:'1.1k',v:88,b:'hot',e:'🔐'}]}},
+      WA:{name:'Washington',insight:'A new hidden bar behind a bookshelf opened last week and is already reservation-only.',cities:{
+        'Seattle':[{n:'Canon',m:'Capitol Hill · World-renowned',r:4.9,rev:'2.6k',v:97,b:'hot',e:'🍸'},
+                   {n:'The Hidden Bookshelf',m:'Fremont · New speakeasy',r:4.7,rev:'620',v:89,b:'hot',e:'📚'}]}},
+      FL:{name:'Florida',insight:'Miami Beach cocktail bars are peaking ahead of the summer season.',cities:{
+        'Miami':[{n:'Sweet Liberty',m:'Miami Beach · Award-winner',r:4.8,rev:'3.7k',v:90,b:'hot',e:'🍹'}]}},
+      NV:{name:'Nevada',insight:'Off-Strip cocktail rooms are winning locals back.',cities:{
+        'Las Vegas':[{n:'The Chandelier',m:'Cosmopolitan · 3 levels',r:4.7,rev:'8.9k',v:86,b:'hot',e:'💎'}]}},
+      IL:{name:'Illinois',insight:'Chicago\'s classic speakeasies are drawing a new generation.',cities:{
+        'Chicago':[{n:'The Violet Hour',m:'Wicker Park · Pioneer',r:4.8,rev:'3.9k',v:84,b:'hot',e:'🕰️'}]}},
+      TN:{name:'Tennessee',insight:'East Nashville cocktail rooms keep outpacing Broadway honky-tonks in reviews.',cities:{
+        'Nashville':[{n:'The Fox Bar',m:'East Nashville craft',r:4.8,rev:'1.8k',v:80,b:'hot',e:'🦊'}]}},
+      GA:{name:'Georgia',insight:'Decatur\'s cocktail-and-oyster pairing scene is rising steadily.',cities:{
+        'Atlanta':[{n:'Kimball House',m:'Decatur · Oysters + cocktails',r:4.8,rev:'2.9k',v:76,b:'up',e:'🦪'}]}},
+      AZ:{name:'Arizona',insight:'A bar in the old Prohibition headquarters is Phoenix\'s best story.',cities:{
+        'Phoenix':[{n:'Bitter & Twisted',m:'Downtown · Former prohibition HQ',r:4.7,rev:'3.1k',v:72,b:'up',e:'⚖️'}]}},
+      OR:{name:'Oregon',insight:'Whiskey libraries hold a devoted and growing following.',cities:{
+        'Portland':[{n:'Multnomah Whiskey Library',m:'1,500 bottles',r:4.8,rev:'3.2k',v:68,b:'up',e:'📖'}]}},
+      MA:{name:'Massachusetts',insight:'Bespoke no-menu bars keep gaining among younger crowds.',cities:{
+        'Boston':[{n:'Drink',m:'Fort Point · No menu',r:4.7,rev:'2.8k',v:66,b:'up',e:'🍸'}]}},
+      CO:{name:'Colorado',insight:'RiNo cocktail rooms climbing with the neighborhood\'s growth.',cities:{
+        'Denver':[{n:'Death & Co Denver',m:'RiNo outpost',r:4.7,rev:'2.1k',v:64,b:'up',e:'🥃'}]}},
+      PA:{name:'Pennsylvania',insight:'Award-season attention is lifting Rittenhouse bar bookings.',cities:{
+        'Philadelphia':[{n:'Friday Saturday Sunday',m:'Rittenhouse · James Beard',r:4.8,rev:'1.9k',v:62,b:'up',e:'🏆'}]}},
+    }},
+  experiences:{
+    scores:{AZ:92,NY:90,CA:88,WA:76,FL:84,LA:80,TN:72,CO:86,IL:64,NV:78},
+    states:{
+      AZ:{name:'Arizona',insight:'Antelope Canyon slot tours are booking out two weeks ahead after a photo contest win.',cities:{
+        'Sedona':[{n:'Red Rock Jeep Tour',m:'Broken Arrow trail',r:4.9,rev:'6.2k',v:95,b:'hot',e:'🚙'},
+                  {n:'Cathedral Rock Sunset Hike',m:'Free · go early',r:4.9,rev:'4.4k',v:92,b:'hot',e:'🌄'}],
+        'Phoenix':[{n:'Desert Botanical Garden',m:'Papago Park',r:4.8,rev:'9.1k',v:84,b:'up',e:'🌵'}]}},
+      NY:{name:'New York',insight:'A new rooftop observation deck opened and is dominating city experience mentions.',cities:{
+        'New York City':[{n:'Edge Observation Deck',m:'Hudson Yards',r:4.7,rev:'14k',v:93,b:'hot',e:'🏙️'},
+                         {n:'Broadway Show',m:'Theater District',r:4.9,rev:'31k',v:90,b:'hot',e:'🎭'}]}},
+      CA:{name:'California',insight:'Coastal kayak tours are surging as whale season peaks early.',cities:{
+        'San Francisco':[{n:'Alcatraz Night Tour',m:'Book weeks ahead',r:4.9,rev:'18k',v:91,b:'hot',e:'🏝️'}],
+        'Los Angeles':[{n:'Griffith Observatory',m:'Free · sunset queue',r:4.8,rev:'22k',v:85,b:'hot',e:'🔭'}]}},
+      CO:{name:'Colorado',insight:'Red Rocks show season is driving the biggest experience spike in the Mountain West.',cities:{
+        'Denver':[{n:'Red Rocks Amphitheatre',m:'Morrison · Iconic venue',r:5.0,rev:'26k',v:94,b:'hot',e:'🎸'}]}},
+      FL:{name:'Florida',insight:'Everglades airboat operators report their busiest off-season on record.',cities:{
+        'Miami':[{n:'Everglades Airboat Tour',m:'Gator country',r:4.7,rev:'11k',v:86,b:'hot',e:'🐊'}]}},
+      LA:{name:'Louisiana',insight:'Jazz club sit-ins are trending after a documentary release.',cities:{
+        'New Orleans':[{n:'Frenchmen St Jazz Crawl',m:'Nightly · no cover',r:4.9,rev:'8.6k',v:88,b:'hot',e:'🎷'}]}},
+      NV:{name:'Nevada',insight:'Off-Strip immersive art is pulling visitors away from casino floors.',cities:{
+        'Las Vegas':[{n:'Omega Mart',m:'Area15 · Immersive',r:4.7,rev:'7.2k',v:79,b:'up',e:'🛒'}]}},
+      WA:{name:'Washington',insight:'Ferry-and-hike day trips are up with an unusually clear summer.',cities:{
+        'Seattle':[{n:'Bainbridge Ferry + Hike',m:'Day trip · walk-on',r:4.8,rev:'3.9k',v:77,b:'up',e:'⛴️'}]}},
+      TN:{name:'Tennessee',insight:'Honky-tonk crawls remain the most-shared Nashville experience.',cities:{
+        'Nashville':[{n:'Broadway Honky-Tonk Crawl',m:'Live music, all night',r:4.6,rev:'12k',v:73,b:'up',e:'🎺'}]}},
+      IL:{name:'Illinois',insight:'Architecture river cruises are steady with the summer season.',cities:{
+        'Chicago':[{n:'Architecture River Cruise',m:'Chicago River',r:4.9,rev:'16k',v:66,b:'up',e:'🚤'}]}},
+    }},
+};
+
+/* ---- city marker placement ------------------------------------------------
+   Positions are fractions of each state's bounding box (0–1), so markers land
+   plausibly inside the state shape at any zoom. In production these would be
+   real lat/lng projected to the map — this stylized map has no true projection.
+--------------------------------------------------------------------------- */
+const CITY_POS={
+  AZ:{'Phoenix':[.40,.54],'Gilbert':[.52,.60],'Tucson':[.62,.84],'Sedona':[.42,.22],'Scottsdale':[.50,.44]},
+  NY:{'New York City':[.80,.86],'Buffalo':[.12,.44]},
+  TX:{'Austin':[.52,.62],'San Antonio':[.42,.74]},
+  CA:{'San Francisco':[.22,.44],'Los Angeles':[.62,.80],'San Diego':[.72,.92]},
+  WA:{'Seattle':[.44,.56]},
+  IL:{'Chicago':[.68,.26]},
+  FL:{'Miami':[.74,.84],'Key West':[.40,.96]},
+  GA:{'Atlanta':[.28,.32],'Savannah':[.76,.62]},
+  LA:{'New Orleans':[.62,.60]},
+  TN:{'Nashville':[.40,.44]},
+  MI:{'Detroit':[.74,.68]},
+  PA:{'Philadelphia':[.88,.74]},
+  MA:{'Boston':[.74,.46]},
+  CO:{'Denver':[.60,.40]},
+  OR:{'Portland':[.20,.20]},
+  MO:{'St. Louis':[.80,.50]},
+  NC:{'Asheville':[.16,.50]},
+  OH:{'Cleveland':[.60,.20]},
+  MN:{'Minneapolis':[.60,.74]},
+  NV:{'Las Vegas':[.72,.86]},
+  AK:{'Anchorage':[.50,.50]},
+};
+
+/* national insight per mode — curated/templated, not generated (PRD non-goal) */
+const NATIONAL_INSIGHT={
+  dishes:'A Detroit-style newcomer in Crown Heights pushed NYC slice mentions up 900% this week — the hottest dish in the country right now.',
+  hotels:'Sedona wellness retreats are the country\'s hottest stays this month, riding their biggest spring in three years after a travel-magazine feature.',
+  bars:'The World\'s 50 Best list dropped this month and Double Chicken Please is slammed — the hottest bar in the country right now.',
+  experiences:'Sedona red rock jeep tours are the country\'s fastest-rising experience, now booking out two weeks ahead.',
+};
+
+/* ---- state ---- */
+let mode='dishes', view='map', selState=null, selCity=null, selDish=null;
+const saved=new Set();
+
+/* ---- map zoom -------------------------------------------------------------
+   The SVG viewBox is tweened so clicking a state pulls the map to it.
+--------------------------------------------------------------------------- */
+const SVG=document.getElementById('usmap');
+const VB_HOME={x:0,y:0,w:960,h:580};
+let vb={...VB_HOME}, tweenId=null;
+
+function setVB(v){SVG.setAttribute('viewBox',`${v.x} ${v.y} ${v.w} ${v.h}`);vb=v;}
+function tweenVB(to,ms=560){
+  // respect reduced-motion: jump straight there
+  if(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+    setVB(to);renderMarks();return;
+  }
+  cancelAnimationFrame(tweenId);
+  const from={...vb}, t0=performance.now();
+  const ease=t=>1-Math.pow(1-t,3);            // easeOutCubic
+  (function step(now){
+    const k=Math.min(1,(now-t0)/ms), e=ease(k);
+    setVB({x:from.x+(to.x-from.x)*e, y:from.y+(to.y-from.y)*e,
+           w:from.w+(to.w-from.w)*e, h:from.h+(to.h-from.h)*e});
+    renderMarks();
+    if(k<1) tweenId=requestAnimationFrame(step);
+  })(performance.now());
+}
+function bboxOf(code){
+  const el=document.querySelector(`[data-code="${code}"]`);
+  if(!el)return {...VB_HOME};
+  const b=el.getBBox();
+  const pad=Math.max(b.width,b.height)*0.5;   // breathing room around the state
+  return {x:b.x-pad, y:b.y-pad, w:b.width+pad*2, h:b.height+pad*2};
+}
+function zoomToState(code){
+  tweenVB(bboxOf(code));
+  document.querySelectorAll('.state').forEach(s=>
+    s.classList.toggle('dim', s.getAttribute('data-code')!==code));
+  document.getElementById('back').classList.add('show');
+  document.getElementById('pulse').style.display='none';   // hide national pulse when zoomed
+}
+function backToUS(){
+  selState=null; selCity=null;   // dish filter (if any) survives — geo and dish are independent
+  tweenVB({...VB_HOME});
+  document.querySelectorAll('.state').forEach(s=>{s.classList.remove('dim');s.classList.remove('sel');});
+  document.getElementById('back').classList.remove('show');
+  document.getElementById('pulse').style.display='';
+  document.getElementById('marks').innerHTML='';
+  renderPanel();
+}
+
+/* draw city markers for the selected state (sized in screen-space, not user units) */
+function renderMarks(){
+  const g=document.getElementById('marks');
+  if(!selState||!DATA[mode].states[selState]){g.innerHTML='';return;}
+  const cities=Object.keys(DATA[mode].states[selState].cities);
+  const b=document.querySelector(`[data-code="${selState}"]`)?.getBBox();
+  if(!b){g.innerHTML='';return;}
+  const r=vb.w*0.012, fs=vb.w*0.019;            // scale with zoom so they stay constant on screen
+  // the visible dot is small, so give it an invisible hit area that clears the
+  // 44px minimum touch target (converted from screen px into user units)
+  const pxPerUnit=(SVG.clientWidth||960)/vb.w;
+  const hitR=Math.max(r*2.2, 22/pxPerUnit);
+  g.innerHTML=cities.map(city=>{
+    const p=(CITY_POS[selState]&&CITY_POS[selState][city])||[.5,.5];
+    const x=b.x+p[0]*b.width, y=b.y+p[1]*b.height;
+    const on=city===selCity?'on':'';
+    return `<g class="cmark ${on}" onclick="selectCity('${city.replace(/'/g,"\\'")}')">
+      <circle class="hit" cx="${x}" cy="${y}" r="${hitR}" fill="transparent" stroke="none"/>
+      <circle cx="${x}" cy="${y}" r="${r}"/>
+      <text x="${x}" y="${y-r-fs*0.45}" font-size="${fs}" text-anchor="middle">${city}</text>
+    </g>`;
+  }).join('');
+}
+
+/* ---- heat color: interpolate cold → amber → orange → pink by score ---- */
+function heatColor(score){
+  const t=Math.max(0,Math.min(1,score/100));
+  const isDark=document.documentElement.getAttribute('data-theme')==='dark';
+  const s=isDark?['#241E38','#FFC53D','#FF8A3D','#FF4D6D']:['#EFDCC8','#E8A82A','#F0762A','#F03E5E'];
+  const hex2rgb=h=>{h=h.replace('#','');return[parseInt(h.slice(0,2),16),parseInt(h.slice(2,4),16),parseInt(h.slice(4,6),16)];};
+  const mix=(a,b,t)=>{const A=hex2rgb(a),B=hex2rgb(b);
+    return`rgb(${Math.round(A[0]+(B[0]-A[0])*t)},${Math.round(A[1]+(B[1]-A[1])*t)},${Math.round(A[2]+(B[2]-A[2])*t)})`;};
+  if(t<0.4)return mix(s[0],s[1],t/0.4);
+  if(t<0.7)return mix(s[1],s[2],(t-0.4)/0.3);
+  return mix(s[2],s[3],(t-0.7)/0.3);
+}
+
+/* When a dish search is active, a state's heat = the best velocity for that
+   dish inside it. Otherwise it's the mode's overall state score. This is what
+   makes "search taco" light up only the states where tacos are trending. */
+function matchesDish(it){ return it.n.toLowerCase().includes(selDish.toLowerCase()); }
+function currentScores(){
+  if(!selDish) return DATA[mode].scores;
+  const s={};
+  for(const [code,st] of Object.entries(DATA[mode].states)){
+    let best=0;
+    for(const items of Object.values(st.cities))
+      items.forEach(it=>{ if(matchesDish(it)) best=Math.max(best,it.v); });
+    if(best>0) s[code]=best;
+  }
+  return s;
+}
+
+function paintMap(){
+  const scores=currentScores();
+  document.querySelectorAll('.state').forEach(el=>{
+    const c=el.getAttribute('data-code');
+    if(scores[c]!==undefined){el.classList.remove('nodata');el.style.fill=heatColor(scores[c]);}
+    else{el.classList.add('nodata');el.style.fill='';}
+  });
+  const entries=Object.entries(scores).sort((a,b)=>b[1]-a[1]);
+  const p=document.getElementById('pulse');
+  if(!entries.length){p.style.display='none';return;}
+  const centers={NY:[712,188],TX:[465,420],FL:[660,460],AZ:[285,330],LA:[550,375],
+                 CA:[160,270],IL:[592,240],WA:[160,90],CO:[340,238],GA:[672,382],
+                 MI:[637,142],PA:[710,220],MA:[752,170],TN:[630,330],NV:[250,240],
+                 OR:[157,145],MO:[545,240],NC:[712,315],OH:[662,212],MN:[540,90],AK:[105,465]};
+  const c=centers[entries[0][0]]||[480,290];
+  p.setAttribute('cx',c[0]);p.setAttribute('cy',c[1]);
+}
+
+/* ---- modes ---- */
+function renderModes(){
+  document.getElementById('modes').innerHTML=MODES.map(m=>
+    `<button class="mode ${m.k===mode?'active':''}" onclick="setMode('${m.k}')">${m.label}</button>`).join('');
+}
+function setMode(m){
+  mode=m; renderModes();
+  document.getElementById('modeword').textContent=m;
+  paintMap();
+  if(view==='lb')renderLB();
+  // switching mode leaves a dish filter behind — it belonged to the old mode
+  selDish=null; paintMap(); if(view==='lb')renderLB();
+  // geography is preserved at whatever level you're at (US-3.1)
+  if(selState===null){ renderPanel(); }
+  else if(DATA[mode].states[selState]){
+    const keepCity=selCity;
+    selectState(selState);
+    if(keepCity && DATA[mode].states[selState].cities[keepCity]) selectCity(keepCity);
+  } else { comingSoon(selState); }
+}
+
+/* ---- view toggle ---- */
+function setView(v,btn){
+  view=v;
+  document.querySelectorAll('.view').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('lbwrap').classList.toggle('show',v==='lb');
+  if(v==='lb')renderLB();
+}
+function renderLB(){
+  const d=DATA[mode];
+  document.getElementById('lbwrap').innerHTML=Object.entries(currentScores())
+    .sort((a,b)=>b[1]-a[1])
+    .map(([code,score],i)=>{
+      const st=d.states[code]; if(!st)return'';
+      const spot=Object.values(st.cities)[0][0];
+      return`<div class="lbrow" onclick="jumpTo('${code}')">
+        <div class="lbrank ${i<3?'top':''}">${i+1}</div><div class="lbe">${spot.e}</div>
+        <div class="lbi"><div class="lbn">${spot.n}</div><div class="lbm">${st.name} · ${spot.m}</div></div>
+        <div class="lbs">${score}% 🔥</div></div>`;
+    }).join('');
+}
+function jumpTo(code){ setView('map',document.querySelectorAll('.view')[0]); selectState(code); }
+
+/* ---- selection & panel -----------------------------------------------------
+   Two independent axes:
+     GEO   — null (national) → state → city
+     DISH  — null (all dishes) → a searched dish/category
+   Any combination is valid, and renderPanel() resolves whichever is active.
+   "Best carbonara in Arizona" is just DISH=carbonara + GEO=AZ.
+--------------------------------------------------------------------------- */
+function selectState(code){
+  const st=DATA[mode].states[code];
+  if(!st){comingSoon(code);return;}
+  selState=code; selCity=null;                   // statewide, never city-defaulted
+  document.querySelectorAll('.state').forEach(s=>s.classList.remove('sel'));
+  document.querySelector(`[data-code="${code}"]`)?.classList.add('sel');
+  zoomToState(code); renderMarks(); renderPanel();
+}
+function selectCity(city){
+  const st=DATA[mode].states[selState];
+  if(!st||!st.cities[city])return;
+  selCity=city; renderMarks(); renderPanel();
+}
+function showNational(){ selState=null; selCity=null; renderPanel(); }
+
+/* ---- what's hottest here? one rule, three scopes, optional dish filter ---- */
+function collect(){
+  const out=[];
+  for(const [code,st] of Object.entries(DATA[mode].states)){
+    if(selState && code!==selState) continue;
+    for(const [city,items] of Object.entries(st.cities)){
+      if(selCity && city!==selCity) continue;
+      items.forEach(it=>{
+        if(selDish && !matchesDish(it)) return;
+        out.push({...it,city,code,stateName:st.name});
+      });
+    }
+  }
+  return out.sort((a,b)=>b.v-a.v);
+}
+
+/* ---- panel dispatch ---- */
+function renderPanel(){
+  const geo = selState===null ? 'national' : (selCity===null ? 'state' : 'city');
+  const stName = selState ? DATA[mode].states[selState].name : null;
+  const where = geo==='national' ? 'the country' : (geo==='state' ? stName : selCity);
+
+  // breadcrumb
+  document.getElementById('csep').style.display = selState?'inline':'none';
+  document.getElementById('cstate').textContent = selState?stName:'';
+  document.getElementById('csep2').style.display = selCity?'inline':'none';
+  document.getElementById('ccity').textContent = selCity||'';
+
+  const items=collect();
+
+  // title + subtitle
+  if(selDish){
+    document.getElementById('ptitle').textContent=titleCase(selDish);
+    document.getElementById('psub').textContent=`best ${selDish.toLowerCase()} in ${where} · updated 2 min ago`;
+  } else {
+    document.getElementById('ptitle').textContent = geo==='national'?'United States':(geo==='state'?stName:selCity);
+    document.getElementById('psub').textContent = geo==='national'
+      ? `hottest ${mode} in the country · updated 2 min ago`
+      : `best ${mode} in ${where} · updated 2 min ago`;
+  }
+
+  renderFilter();
+  renderChips();
+  renderInsight(items,where);
+  renderCards(items,geo,where);
+}
+const titleCase=s=>s.replace(/\b\w/g,c=>c.toUpperCase());
+
+/* active dish filter pill — always visible + always clearable */
+function renderFilter(){
+  const el=document.getElementById('filter');
+  if(!selDish){el.style.display='none';return;}
+  el.style.display='flex';
+  el.innerHTML=`<span class="fp">🍽️ ${titleCase(selDish)}</span>
+    <button class="fx" onclick="clearDish()" aria-label="Clear dish search">✕ clear</button>`;
+}
+function clearDish(){ selDish=null; paintMap(); if(view==='lb')renderLB(); renderPanel(); }
+
+/* chips: narrowing options one level down from where you are */
+function renderChips(){
+  const strip=document.getElementById('cities');
+  strip.style.display='flex';
+  if(selState===null){
+    // national → states (only those that actually have the dish, when filtering)
+    const scores=currentScores();
+    const top=Object.entries(scores).filter(([c])=>DATA[mode].states[c])
+      .sort((a,b)=>b[1]-a[1]).slice(0,6);
+    strip.innerHTML=`<button class="city active">◎ All of the US</button>`+
+      top.map(([c])=>`<button class="city" onclick="selectState('${c}')">${DATA[mode].states[c].name}</button>`).join('');
+  } else {
+    const st=DATA[mode].states[selState];
+    let cities=Object.keys(st.cities);
+    if(selDish) cities=cities.filter(c=>st.cities[c].some(matchesDish));
+    strip.innerHTML=
+      `<button class="city ${selCity===null?'active':''}" onclick="selectState('${selState}')">◎ All of ${st.name}</button>`+
+      cities.map(c=>`<button class="city ${selCity===c?'active':''}"
+        onclick="selectCity('${c.replace(/'/g,"\\'")}')">${c}</button>`).join('');
+  }
+}
+
+/* insight: curated when browsing; factual + honest when a dish is searched */
+function renderInsight(items,where){
+  const ins=document.getElementById('insight');
+  if(selDish){
+    if(!items.length){ins.style.display='none';return;}
+    const states=new Set(items.map(i=>i.code)).size;
+    const top=items[0];
+    ins.style.display='flex';
+    ins.innerHTML=`<span>💡</span><span><strong>${items.length} place${items.length>1?'s':''}</strong> `+
+      `${selState?`in ${where}`:`across ${states} state${states>1?'s':''}`} `+
+      `have ${selDish.toLowerCase()} trending — <strong>${top.n}</strong> in ${top.city} leads at ${top.v}% heat.</span>`;
+    return;
+  }
+  ins.style.display='flex';
+  ins.innerHTML=`<span>💡</span><span><strong>Why it's hot:</strong> `+
+    `${selState?DATA[mode].states[selState].insight:NATIONAL_INSIGHT[mode]}</span>`;
+}
+
+/* honest "coming soon" — never a blank screen (US-1.2) */
+function comingSoon(code){
+  const name=document.querySelector(`[data-code="${code}"]`)?.getAttribute('data-name')||code;
+  selState=code; selCity=null;
+  document.querySelectorAll('.state').forEach(s=>s.classList.remove('sel'));
+  document.getElementById('marks').innerHTML='';
+  zoomToState(code);
+  document.getElementById('csep').style.display='inline';
+  document.getElementById('cstate').textContent=name;
+  document.getElementById('csep2').style.display='none';
+  document.getElementById('ccity').textContent='';
+  document.getElementById('ptitle').textContent=name;
+  document.getElementById('psub').textContent='no coverage yet';
+  document.getElementById('cities').style.display='none';
+  document.getElementById('insight').style.display='none';
+  document.getElementById('filter').style.display='none';
+  document.getElementById('cards').innerHTML=
+    `<div class="empty"><div class="empty-e">🗺️</div><div class="empty-t">${name} is coming soon</div>
+     <div class="empty-b">We're not live here yet for ${mode}. Try another mode, or pick a state glowing on the map.</div></div>`;
+}
+
+function renderCards(items,geo,where){
+  const wrap=document.getElementById('cards');
+  // dish searched but nothing here — offer the wider result rather than a dead end
+  if(!items.length){
+    wrap.innerHTML=`<div class="empty"><div class="empty-e">🔍</div>
+      <div class="empty-t">No ${selDish?selDish.toLowerCase():mode} trending in ${where}</div>
+      <div class="empty-b">Nothing matches here yet — that's a coverage gap, not a verdict.</div>
+      ${selState?`<button class="act" style="max-width:200px;margin-top:6px" onclick="widen()">↔ Search the whole country</button>`:''}
+    </div>`;
+    return;
+  }
+  const label = selDish
+    ? `Best ${selDish.toLowerCase()} in ${where} · ${items.length}`
+    : (geo==='national'?`Top ${Math.min(items.length,10)} in the country`
+      :geo==='state'?`Top ${Math.min(items.length,8)} across ${where}`
+      :`Top ${items.length} in ${where}`);
+  const shown = selDish?items:items.slice(0,geo==='national'?10:8);
+  const bMap={hot:'b-hot',up:'b-up'}, bLabel={hot:'🔥 Trending',up:'📈 Rising'};
+  wrap.innerHTML=`<div class="eyebrow">${label}</div>`+
+    shown.map((it,i)=>{
+      const key=it.city+'|'+it.n;
+      const meta = geo==='national' ? `${it.city}, ${it.code} · ${it.m}`
+                 : geo==='state'    ? `${it.city} · ${it.m}`
+                 : it.m;
+      return `<div class="card ${i===0?'top':''}">
+        <div class="ctop">
+          <div class="rank ${i<3?'hot':''}">${i+1}</div>
+          <div class="cico">${it.e}</div>
+          <div class="cinfo"><div class="cname">${it.n}</div><div class="cmeta">${meta}</div></div>
+          <div class="cright"><div class="crate">${it.r}</div><div class="crev">${it.rev} reviews</div></div>
+        </div>
+        <div class="cbot">
+          <div class="vel">
+            <div class="vlab"><span>velocity</span><span>${it.v}%</span></div>
+            <div class="vbar"><div class="vfill" style="width:${it.v}%"></div></div>
+          </div>
+          <div class="badge ${bMap[it.b]}">${bLabel[it.b]}</div>
+        </div>
+        <div class="acts">
+          <button class="act" onclick="act('Directions','${it.n.replace(/'/g,"\\'")}')">🧭 Directions</button>
+          <button class="act ${saved.has(key)?'saved':''}" onclick="toggleSave('${key.replace(/'/g,"\\'")}',this)">
+            ${saved.has(key)?'✓ Saved':'☆ Save'}</button>
+          <button class="act" onclick="act('Book','${it.n.replace(/'/g,"\\'")}')">📅 Book</button>
+        </div>
+      </div>`;
+    }).join('');
+}
+/* widen a dish search from a state back out to the whole country */
+function widen(){ backToUS(); }
+
+/* ---- search: dishes AND cities (US-4.1 / US-8.1) ---------------------------
+   The product's whole promise is "who has the best X right now" — so a dish is
+   a first-class search target, not just a place name.
+--------------------------------------------------------------------------- */
+function allItems(){                       // every item, every mode
+  const out=[];
+  for(const [m,md] of Object.entries(DATA))
+    for(const [code,st] of Object.entries(md.states))
+      for(const [city,items] of Object.entries(st.cities))
+        items.forEach(it=>out.push({...it,mode:m,city,code,stateName:st.name}));
+  return out;
+}
+function allCitiesAllModes(){
+  const seen=new Set(), out=[];
+  for(const [m,md] of Object.entries(DATA))
+    for(const [code,st] of Object.entries(md.states))
+      for(const city of Object.keys(st.cities)){
+        const k=city+'|'+code; if(seen.has(k))continue; seen.add(k);
+        out.push({city,code,state:st.name,mode:m});
+      }
+  return out;
+}
+
+function onSearch(v){
+  const q=v.trim().toLowerCase();
+  const ac=document.getElementById('ac');
+  if(q.length<2){hideAC();return;}
+
+  const dishHits=allItems().filter(it=>it.n.toLowerCase().includes(q));
+  const cityHits=allCitiesAllModes().filter(c=>c.city.toLowerCase().includes(q)).slice(0,3);
+
+  let html='';
+  if(dishHits.length){
+    // the category row — this is the "best pizza in the US" entry point
+    const modeOf=dishHits[0].mode;
+    const states=new Set(dishHits.map(d=>d.code)).size;
+    html+=`<div class="ac-group">Dishes</div>
+      <div class="ac-item cat" onclick="searchDish('${q.replace(/'/g,"\\'")}','${modeOf}')">
+        <span>🔥 Best <b>${v.trim()}</b> ${selState?`in ${DATA[mode].states[selState]?.name||'this state'}`:'in the country'}</span>
+        <span class="st">${dishHits.length} place${dishHits.length>1?'s':''} · ${states} state${states>1?'s':''}</span>
+      </div>`;
+    // dedupe specific dish names
+    const seen=new Set();
+    dishHits.filter(d=>{const k=d.n.toLowerCase();if(seen.has(k))return false;seen.add(k);return true;})
+      .slice(0,4).forEach(d=>{
+        html+=`<div class="ac-item" onclick="searchDish('${d.n.replace(/'/g,"\\'")}','${d.mode}')">
+          <span>${d.e} ${d.n}</span><span class="st">${d.city}, ${d.code}</span></div>`;
+      });
+  }
+  if(cityHits.length){
+    html+=`<div class="ac-group">Cities</div>`+
+      cityHits.map(h=>`<div class="ac-item" onclick="goCity('${h.code}','${h.city.replace(/'/g,"\\'")}','${h.mode}')">
+        <span>📍 ${h.city}</span><span class="st">${h.state}</span></div>`).join('');
+  }
+  if(!html) html=`<div class="ac-item" style="color:var(--text3)">No dish or city matches "${v.trim()}"</div>`;
+  ac.innerHTML=html; ac.classList.add('show');
+}
+function hideAC(){document.getElementById('ac').classList.remove('show');}
+
+/* search a dish — keeps your current geography, so it answers
+   "which place has the best X *in the area I'm looking at*" */
+function searchDish(token,m){
+  hideAC(); document.getElementById('q').value='';
+  if(m&&m!==mode){ mode=m; renderModes(); document.getElementById('modeword').textContent=m; }
+  selDish=token;
+  // if the current state has none of it, widen to national rather than dead-end
+  if(selState && !collectHas(selState)){ backToUSQuiet(); }
+  paintMap(); if(view==='lb')renderLB();
+  renderPanel();
+}
+function collectHas(code){
+  const st=DATA[mode].states[code]; if(!st)return false;
+  return Object.values(st.cities).some(items=>items.some(matchesDish));
+}
+function backToUSQuiet(){
+  selState=null; selCity=null;
+  tweenVB({...VB_HOME});
+  document.querySelectorAll('.state').forEach(s=>{s.classList.remove('dim');s.classList.remove('sel');});
+  document.getElementById('back').classList.remove('show');
+  document.getElementById('pulse').style.display='';
+  document.getElementById('marks').innerHTML='';
+}
+function goCity(code,city,m){
+  hideAC(); document.getElementById('q').value='';
+  if(m&&m!==mode){ mode=m; renderModes(); document.getElementById('modeword').textContent=m; paintMap(); }
+  selectState(code);
+  selectCity(city);
+}
+
+/* ---- map interactions ---- */
+document.querySelectorAll('.state').forEach(el=>{
+  el.addEventListener('click',()=>selectState(el.getAttribute('data-code')));
+  el.addEventListener('mouseenter',()=>{
+    const c=el.getAttribute('data-code'), score=currentScores()[c];
+    document.getElementById('tipn').textContent=el.getAttribute('data-name');
+    document.getElementById('tips').textContent=score!==undefined?`${score}% heat · click to explore`:'no data yet';
+    document.getElementById('tip').style.opacity=1;
+  });
+  el.addEventListener('mousemove',e=>{
+    const t=document.getElementById('tip');
+    t.style.left=(e.clientX+14)+'px'; t.style.top=(e.clientY-38)+'px';
+  });
+  el.addEventListener('mouseleave',()=>document.getElementById('tip').style.opacity=0);
+});
+
+/* ---- theme ---- */
+(function(){const light=window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches;
+  setTheme(light?'light':'dark');})();
+function setTheme(t){
+  document.documentElement.setAttribute('data-theme',t);
+  document.getElementById('tt').textContent=t==='dark'?'🌙':'☀️';
+  paintMap();
+}
+function toggleTheme(){setTheme(document.documentElement.getAttribute('data-theme')==='dark'?'light':'dark');}
+
+/* ---- init ---- */
+renderModes();
+paintMap();
+renderPanel();   // never a blank landing — show the country's hottest
+</script>
+</body>
+</html>

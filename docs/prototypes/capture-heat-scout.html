@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hyprmap · Heat Scout</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=Inter:wght@400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root,[data-theme="dark"]{
+  --bg:#120F1C;--bg2:#191428;--surface:#1C1830;--surface2:#262040;--surface3:#302A4E;
+  --border:rgba(255,255,255,0.08);--border2:rgba(255,255,255,0.15);
+  --text:#F6F3EE;--text2:#B4AEC4;--text3:#736D85;
+  --heat1:#FF4D6D;--heat2:#FF8A3D;--heat3:#FFC53D;
+  --heat-grad:linear-gradient(100deg,#FF4D6D,#FF8A3D,#FFC53D);
+  --heat-grad-v:linear-gradient(180deg,#FFC53D,#FF8A3D,#FF4D6D);
+  --accent:#FF8A3D;--accent-dim:rgba(255,138,61,0.12);--accent-border:rgba(255,138,61,0.35);
+  --teal:#2DD4BF;--teal-dim:rgba(45,212,191,0.12);
+  --glow:rgba(255,109,60,0.45);
+  --grip:#524B70;
+}
+[data-theme="light"]{
+  --bg:#FFF6EC;--bg2:#FFF1E4;--surface:#FFFFFF;--surface2:#FFF1E4;--surface3:#FFE4CC;
+  --border:rgba(40,20,60,0.1);--border2:rgba(40,20,60,0.2);
+  --text:#241F33;--text2:#5A5468;--text3:#8B8598;
+  --heat1:#F03E5E;--heat2:#F0762A;--heat3:#E8A82A;
+  --heat-grad:linear-gradient(100deg,#F03E5E,#F0762A,#E8A82A);
+  --heat-grad-v:linear-gradient(180deg,#E8A82A,#F0762A,#F03E5E);
+  --accent:#F0762A;--accent-dim:rgba(240,118,42,0.1);--accent-border:rgba(240,118,42,0.4);
+  --teal:#0D9488;--teal-dim:rgba(13,148,136,0.1);
+  --glow:rgba(240,118,42,0.35);--grip:#BFAE9F;
+}
+body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--text);transition:background .3s,color .3s;overflow-x:hidden}
+::-webkit-scrollbar{width:0}
+
+.app{max-width:440px;margin:0 auto;min-height:100vh;position:relative;background:
+  radial-gradient(120% 55% at 80% -5%, rgba(255,77,109,.14), transparent 60%),
+  radial-gradient(100% 45% at 0% 8%, rgba(255,197,61,.08), transparent 55%);
+  padding-bottom:82px}
+
+/* ── top bar ── */
+.bar{position:sticky;top:0;z-index:30;display:flex;align-items:center;justify-content:space-between;padding:14px 20px 12px;background:color-mix(in srgb,var(--bg) 82%,transparent);backdrop-filter:blur(16px)}
+.logo{font-family:'Syne',sans-serif;font-weight:800;font-size:17px;letter-spacing:-.3px}
+.logo .d{background:var(--heat-grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.bar-right{display:flex;align-items:center;gap:10px}
+.streak{display:flex;align-items:center;gap:5px;font-family:'DM Mono',monospace;font-size:12px;font-weight:500;color:var(--heat2);background:var(--accent-dim);border:1px solid var(--accent-border);padding:4px 10px;border-radius:20px}
+.streak .f{filter:drop-shadow(0 0 4px var(--glow));animation:flick 2s ease-in-out infinite}
+@keyframes flick{0%,100%{transform:scale(1) rotate(-2deg)}50%{transform:scale(1.12) rotate(2deg)}}
+.theme-toggle{width:34px;height:34px;border-radius:50%;cursor:pointer;background:var(--surface2);border:1px solid var(--border2);display:flex;align-items:center;justify-content:center;font-size:14px;transition:transform .2s}
+.theme-toggle:active{transform:scale(.9)}
+
+/* ── heat points readout (Rate tab) ── */
+.hp-strip{display:flex;align-items:center;gap:12px;margin:2px 20px 8px;padding:12px 16px;background:linear-gradient(135deg,var(--surface),var(--surface2));border:1px solid var(--border2);border-radius:16px;position:relative;overflow:hidden}
+.hp-strip::before{content:'';position:absolute;inset:0;background:var(--heat-grad);opacity:.06}
+.rank-badge{width:44px;height:44px;border-radius:12px;background:var(--heat-grad);display:flex;align-items:center;justify-content:center;font-size:22px;box-shadow:0 4px 16px var(--glow);flex-shrink:0}
+.hp-info{flex:1;min-width:0;z-index:1}
+.hp-rank{font-family:'Syne',sans-serif;font-weight:800;font-size:15px}
+.hp-bar{height:6px;background:var(--surface3);border-radius:3px;margin-top:5px;overflow:hidden}
+.hp-fill{height:100%;background:var(--heat-grad);border-radius:3px;transition:width .6s cubic-bezier(.2,.9,.2,1);box-shadow:0 0 8px var(--glow)}
+.hp-num{font-family:'DM Mono',monospace;font-size:13px;font-weight:500;background:var(--heat-grad);-webkit-background-clip:text;background-clip:text;color:transparent;white-space:nowrap;z-index:1}
+.hp-num small{display:block;font-size:8.5px;color:var(--text3);-webkit-text-fill-color:var(--text3);letter-spacing:1px;text-transform:uppercase;text-align:right}
+
+/* ── daily quest ── */
+.quest{display:flex;align-items:center;gap:11px;margin:0 20px 6px;padding:11px 15px;background:var(--surface);border:1px dashed var(--accent-border);border-radius:13px}
+.quest .q-ico{font-size:19px}
+.quest .q-txt{flex:1;font-size:12.5px;color:var(--text2)}
+.quest .q-txt b{color:var(--text)}
+.q-dots{display:flex;gap:4px}
+.q-dot{width:9px;height:9px;border-radius:50%;background:var(--surface3);border:1px solid var(--border2)}
+.q-dot.on{background:var(--heat-grad);border-color:transparent;box-shadow:0 0 6px var(--glow)}
+
+/* ── places + menu ── */
+.places{display:flex;gap:8px;padding:8px 20px 4px;overflow-x:auto}
+.places::-webkit-scrollbar{display:none}
+.chip{flex-shrink:0;padding:7px 15px;border-radius:20px;font-size:13px;font-weight:500;cursor:pointer;border:1px solid var(--border);background:transparent;color:var(--text2);transition:all .12s;white-space:nowrap}
+.chip.active{background:var(--accent-dim);border-color:var(--accent);color:var(--accent)}
+.place-head{padding:12px 20px 4px}
+.place-name{font-family:'Syne',sans-serif;font-weight:800;font-size:23px;letter-spacing:-.4px}
+.place-sub{font-size:12px;color:var(--text3)}
+.menu{padding:8px 20px 16px}
+.sec{font-family:'DM Mono',monospace;font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:var(--text3);margin:16px 0 8px;display:flex;align-items:center;gap:8px}
+.sec::after{content:'';flex:1;height:1px;background:var(--border)}
+.item{display:flex;align-items:center;gap:12px;background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:12px 14px;margin-bottom:8px;cursor:pointer;transition:all .13s}
+.item:hover{border-color:var(--accent-border);transform:translateY(-1px)}
+.item:active{transform:scale(.98)}
+.item-main{flex:1;min-width:0}
+.item-name{font-family:'Syne',sans-serif;font-weight:700;font-size:15px}
+.item-meta{font-size:11px;color:var(--text3);margin-top:3px;display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+.price{font-family:'DM Mono',monospace;font-size:11.5px;color:var(--text2)}
+.hot-pill{font-family:'DM Mono',monospace;font-size:9px;font-weight:500;color:var(--heat2);background:var(--accent-dim);border:1px solid var(--accent-border);padding:1px 7px;border-radius:5px}
+.you-pill{font-family:'DM Mono',monospace;font-size:9px;font-weight:500;color:var(--teal);background:var(--teal-dim);border:1px solid var(--teal);padding:1px 7px;border-radius:5px}
+.score{display:flex;flex-direction:column;align-items:flex-end;flex-shrink:0;min-width:48px}
+.score .n{font-family:'Syne',sans-serif;font-weight:800;font-size:17px;background:var(--heat-grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.score .c{font-family:'DM Mono',monospace;font-size:8.5px;color:var(--text3)}
+.score .new{font-family:'DM Mono',monospace;font-size:9px;color:var(--accent);text-align:right;line-height:1.2}
+
+/* ══ YOU tab ══ */
+.you{padding:6px 20px 20px;text-align:center}
+.gauge-wrap{position:relative;width:200px;height:200px;margin:12px auto 6px}
+.gauge-glow{position:absolute;inset:18px;border-radius:50%;background:var(--heat-grad);opacity:.18;filter:blur(24px);animation:breathe 3.5s ease-in-out infinite}
+@keyframes breathe{0%,100%{opacity:.14;transform:scale(.96)}50%{opacity:.24;transform:scale(1.02)}}
+.gauge-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.gauge-emoji{font-size:34px;filter:drop-shadow(0 2px 10px var(--glow));margin-bottom:2px}
+.gauge-rank{font-family:'Syne',sans-serif;font-weight:800;font-size:22px;letter-spacing:-.4px;background:var(--heat-grad);-webkit-background-clip:text;background-clip:text;color:transparent;line-height:1}
+.gauge-hp{font-family:'DM Mono',monospace;font-size:11px;color:var(--text3);margin-top:4px}
+.to-next{font-size:12px;color:var(--text2);margin-top:2px}
+.to-next b{color:var(--accent)}
+
+.stat-row{display:flex;gap:9px;margin:16px 0 6px}
+.stat{flex:1;background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:13px 8px}
+.stat .v{font-family:'Syne',sans-serif;font-weight:800;font-size:21px;background:var(--heat-grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.stat .l{font-family:'DM Mono',monospace;font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text3);margin-top:3px}
+
+.you-sec{font-family:'DM Mono',monospace;font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:var(--text3);text-align:left;margin:22px 0 10px;display:flex;align-items:center;gap:8px}
+.you-sec::after{content:'';flex:1;height:1px;background:var(--border)}
+
+/* called it trophies */
+.call{display:flex;align-items:center;gap:12px;background:linear-gradient(120deg,var(--surface),var(--surface2));border:1px solid var(--accent-border);border-radius:14px;padding:12px 14px;margin-bottom:8px;text-align:left;position:relative;overflow:hidden}
+.call::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--heat-grad)}
+.call.watching{border-style:dashed;border-color:var(--teal);opacity:.92}
+.call .medal{font-size:24px;filter:drop-shadow(0 0 6px var(--glow));flex-shrink:0}
+.call.watching .medal{filter:none}
+.call-info{flex:1;min-width:0}
+.call-dish{font-family:'Syne',sans-serif;font-weight:700;font-size:14px}
+.call-sub{font-size:11px;color:var(--text3);margin-top:1px}
+.call-tag{font-family:'DM Mono',monospace;font-size:9.5px;font-weight:500;color:var(--accent);white-space:nowrap;flex-shrink:0}
+.call.watching .call-tag{color:var(--teal)}
+
+/* badges */
+.badges{display:grid;grid-template-columns:repeat(4,1fr);gap:9px}
+.badge{aspect-ratio:1;border-radius:14px;background:var(--surface);border:1px solid var(--border);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:6px;text-align:center}
+.badge.have{border-color:var(--accent-border);background:linear-gradient(135deg,var(--surface),var(--accent-dim))}
+.badge .b-ico{font-size:22px}
+.badge.locked .b-ico{filter:grayscale(1);opacity:.28}
+.badge .b-name{font-size:8.5px;font-weight:600;color:var(--text2);line-height:1.15}
+.badge.locked .b-name{color:var(--text3)}
+
+/* ══ SCOUTS tab ══ */
+.scouts{padding:12px 20px 20px}
+.lead-head{text-align:center;margin-bottom:6px}
+.lead-head h2{font-family:'Syne',sans-serif;font-weight:800;font-size:24px;letter-spacing:-.4px}
+.lead-head p{font-size:12px;color:var(--text3);margin-top:2px}
+.lead-sub{font-family:'DM Mono',monospace;font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--text3);text-align:center;margin:6px 0 16px}
+.lrow{display:flex;align-items:center;gap:13px;background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:11px 15px;margin-bottom:8px}
+.lrow.me{border-color:var(--accent);background:linear-gradient(120deg,var(--surface),var(--accent-dim));box-shadow:0 4px 20px var(--glow)}
+.lrank{font-family:'Syne',sans-serif;font-weight:800;font-size:16px;width:24px;text-align:center;color:var(--text3)}
+.lrow.me .lrank,.lrow:nth-child(2) .lrank,.lrow:nth-child(3) .lrank,.lrow:nth-child(4) .lrank{background:var(--heat-grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.lav{width:38px;height:38px;border-radius:11px;background:var(--surface3);display:flex;align-items:center;justify-content:center;font-size:19px;flex-shrink:0}
+.linfo{flex:1;min-width:0}
+.lname{font-family:'Syne',sans-serif;font-weight:700;font-size:14px}
+.ltitle{font-family:'DM Mono',monospace;font-size:10px;color:var(--text3)}
+.lhp{font-family:'DM Mono',monospace;font-size:13px;font-weight:500;background:var(--heat-grad);-webkit-background-clip:text;background-clip:text;color:transparent;white-space:nowrap}
+
+/* ── bottom tab bar ── */
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:40;max-width:440px;margin:0 auto;display:flex;background:color-mix(in srgb,var(--bg) 84%,transparent);backdrop-filter:blur(18px);border-top:1px solid var(--border);padding:8px 12px calc(8px + env(safe-area-inset-bottom))}
+.tab{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 0;border:none;background:none;cursor:pointer;color:var(--text3);transition:color .15s}
+.tab .ti{font-size:20px;transition:transform .15s}
+.tab .tl{font-family:'DM Mono',monospace;font-size:9px;letter-spacing:.5px;text-transform:uppercase}
+.tab.active{color:var(--accent)}
+.tab.active .ti{transform:translateY(-2px) scale(1.12);filter:drop-shadow(0 3px 8px var(--glow))}
+
+/* ── rating sheet ── */
+.scrim{position:fixed;inset:0;background:rgba(5,3,12,.6);opacity:0;pointer-events:none;transition:opacity .25s;z-index:50}
+.scrim.show{opacity:1;pointer-events:auto}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:60;max-width:440px;margin:0 auto;background:var(--bg2);border-radius:24px 24px 0 0;border:1px solid var(--border2);box-shadow:0 -12px 50px rgba(0,0,0,.5);transform:translateY(110%);transition:transform .32s cubic-bezier(.2,.85,.2,1);padding:8px 18px calc(22px + env(safe-area-inset-bottom))}
+.sheet.show{transform:translateY(0)}
+.grip{width:40px;height:4px;background:var(--grip);opacity:.5;border-radius:2px;margin:6px auto 14px}
+.s-dish{font-family:'Syne',sans-serif;font-weight:800;font-size:21px;text-align:center}
+.s-place{font-size:12px;color:var(--text3);text-align:center;margin-top:1px;margin-bottom:5px}
+.s-early{text-align:center;font-family:'DM Mono',monospace;font-size:10px;color:var(--teal);margin-bottom:12px;height:14px;transition:opacity .2s}
+.rate4{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
+.rbtn{padding:14px 4px;border-radius:14px;border:1.5px solid var(--border2);background:var(--surface);cursor:pointer;transition:all .13s;display:flex;flex-direction:column;align-items:center;gap:5px;position:relative}
+.rbtn:hover{border-color:var(--accent);transform:translateY(-3px)}
+.rbtn:active{transform:scale(.94)}
+.rbtn.sel{border-color:var(--accent);background:var(--accent-dim);box-shadow:0 4px 18px var(--glow)}
+.rbtn .e{font-size:27px;line-height:1;transition:transform .15s}
+.rbtn:hover .e{transform:scale(1.15)}
+.rbtn .t{font-size:10px;font-weight:600;text-align:center;line-height:1.15;color:var(--text2)}
+.optional{margin-top:15px;display:none}
+.optional.show{display:block;animation:fade .3s ease}
+@keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1}}
+.opt-l{font-size:11.5px;color:var(--text3);text-align:center;margin-bottom:9px}
+.tags{display:flex;flex-wrap:wrap;gap:7px;justify-content:center;margin-bottom:13px}
+.tg{padding:7px 13px;border-radius:18px;border:1px solid var(--border2);background:var(--surface);color:var(--text2);font-size:12px;cursor:pointer;transition:all .12s}
+.tg.sel{background:var(--accent-dim);border-color:var(--accent);color:var(--accent)}
+.done-row{display:flex;gap:9px}
+.b-photo{padding:12px 15px;border-radius:12px;border:1px solid var(--border2);background:var(--surface);color:var(--text2);font-size:13px;font-weight:500;cursor:pointer;transition:all .12s}
+.b-photo.sel{border-color:var(--teal);color:var(--teal)}
+.b-done{flex:1;padding:13px;border-radius:12px;border:none;background:var(--heat-grad);color:#fff;font-family:'Inter',sans-serif;font-size:14px;font-weight:700;cursor:pointer;box-shadow:0 4px 18px var(--glow)}
+
+/* ── reward FX ── */
+.spark{position:fixed;z-index:80;pointer-events:none;font-size:16px;animation:spark .9s ease-out forwards}
+@keyframes spark{0%{opacity:1;transform:translate(0,0) scale(.6)}100%{opacity:0;transform:translate(var(--dx),var(--dy)) scale(1.1)}}
+.gain{position:fixed;z-index:81;pointer-events:none;font-family:'Syne',sans-serif;font-weight:800;font-size:20px;background:var(--heat-grad);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 2px 8px var(--glow));animation:gain 1.1s ease-out forwards}
+@keyframes gain{0%{opacity:0;transform:translate(-50%,0) scale(.7)}20%{opacity:1;transform:translate(-50%,-14px) scale(1.1)}100%{opacity:0;transform:translate(-50%,-52px) scale(1)}}
+.toast{position:fixed;left:50%;bottom:96px;transform:translate(-50%,20px);z-index:82;background:var(--surface);border:1px solid var(--accent-border);border-radius:13px;padding:11px 18px;font-size:13px;color:var(--text);box-shadow:0 8px 30px rgba(0,0,0,.4);opacity:0;pointer-events:none;transition:all .3s;display:flex;align-items:center;gap:9px;max-width:88%}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.toast b{background:var(--heat-grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+
+.hide{display:none!important}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <div class="bar">
+    <div class="logo">hypr<span class="d">·</span>map</div>
+    <div class="bar-right">
+      <div class="streak"><span class="f">🔥</span><span id="streakN">4</span>-day streak</div>
+      <button class="theme-toggle" id="themeToggle" onclick="toggleTheme()" aria-label="Switch theme">🌙</button>
+    </div>
+  </div>
+
+  <!-- ═══ RATE TAB ═══ -->
+  <div id="tab-rate">
+    <div class="hp-strip">
+      <div class="rank-badge" id="rateRankEmoji">🔥</div>
+      <div class="hp-info">
+        <div class="hp-rank" id="rateRankName">Blaze</div>
+        <div class="hp-bar"><div class="hp-fill" id="rateHpFill" style="width:0%"></div></div>
+      </div>
+      <div class="hp-num"><span id="rateHp">340</span> HP<small>this week</small></div>
+    </div>
+
+    <div class="quest">
+      <span class="q-ico">🎯</span>
+      <div class="q-txt"><b>Daily heat check</b> · rate 3 dishes today</div>
+      <div class="q-dots" id="questDots"></div>
+    </div>
+
+    <div class="places" id="places"></div>
+    <div class="place-head"><div class="place-name" id="placeName"></div><div class="place-sub" id="placeSub"></div></div>
+    <div class="menu" id="menu"></div>
+  </div>
+
+  <!-- ═══ YOU TAB ═══ -->
+  <div id="tab-you" class="hide">
+    <div class="you">
+      <div class="gauge-wrap">
+        <div class="gauge-glow"></div>
+        <svg width="200" height="200" viewBox="0 0 200 200">
+          <defs>
+            <linearGradient id="gg" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#FF4D6D"/><stop offset="50%" stop-color="#FF8A3D"/><stop offset="100%" stop-color="#FFC53D"/>
+            </linearGradient>
+          </defs>
+          <circle cx="100" cy="100" r="86" fill="none" stroke="var(--surface3)" stroke-width="10"/>
+          <circle id="gaugeArc" cx="100" cy="100" r="86" fill="none" stroke="url(#gg)" stroke-width="10"
+                  stroke-linecap="round" stroke-dasharray="540" stroke-dashoffset="540"
+                  transform="rotate(-90 100 100)" style="transition:stroke-dashoffset .8s cubic-bezier(.2,.9,.2,1);filter:drop-shadow(0 0 6px var(--glow))"/>
+        </svg>
+        <div class="gauge-center">
+          <div class="gauge-emoji" id="youEmoji">🔥</div>
+          <div class="gauge-rank" id="youRank">Blaze</div>
+          <div class="gauge-hp"><span id="youHp">340</span> heat points</div>
+        </div>
+      </div>
+      <div class="to-next" id="toNext"></div>
+
+      <div class="stat-row">
+        <div class="stat"><div class="v" id="stDishes">11</div><div class="l">Dishes</div></div>
+        <div class="stat"><div class="v" id="stPlaces">3</div><div class="l">Spots</div></div>
+        <div class="stat"><div class="v" id="stCalls">2</div><div class="l">Called it</div></div>
+      </div>
+
+      <div class="you-sec">🎯 Called it — you spotted these early</div>
+      <div id="calls"></div>
+
+      <div class="you-sec">🏅 Badges</div>
+      <div class="badges" id="badges"></div>
+    </div>
+  </div>
+
+  <!-- ═══ SCOUTS TAB ═══ -->
+  <div id="tab-scouts" class="hide">
+    <div class="scouts">
+      <div class="lead-head"><h2>Gilbert scouts</h2><p>Who's finding the heat first</p></div>
+      <div class="lead-sub">Heat points · this week</div>
+      <div id="board"></div>
+    </div>
+  </div>
+
+  <!-- tab bar -->
+  <div class="tabbar">
+    <button class="tab active" data-tab="rate" onclick="go('rate',this)"><span class="ti">🔥</span><span class="tl">Rate</span></button>
+    <button class="tab" data-tab="you" onclick="go('you',this)"><span class="ti">🎯</span><span class="tl">You</span></button>
+    <button class="tab" data-tab="scouts" onclick="go('scouts',this)"><span class="ti">👑</span><span class="tl">Scouts</span></button>
+  </div>
+</div>
+
+<!-- rating sheet -->
+<div class="scrim" id="scrim" onclick="closeSheet()"></div>
+<div class="sheet" id="sheet">
+  <div class="grip"></div>
+  <div class="s-dish" id="sDish"></div>
+  <div class="s-place" id="sPlace"></div>
+  <div class="s-early" id="sEarly"></div>
+  <div class="rate4" id="rate4"></div>
+  <div class="optional" id="optional">
+    <div class="opt-l">Add a detail? (optional — one tap each)</div>
+    <div class="tags" id="tags"></div>
+    <div class="done-row">
+      <button class="b-photo" id="photoBtn" onclick="addPhoto(this)">📷 Photo</button>
+      <button class="b-done" onclick="finishReview()">Done</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ============================================================================
+   HYPRMAP · HEAT SCOUT
+   The game rewards being EARLY. You earn Heat Points, climb heat-themed ranks,
+   and "call it" when a dish you spotted early goes on to trend.
+   Underneath the game skin sits the same delight-scale scoring engine.
+   ============================================================================ */
+
+/* ---- rating ladder (delight) ---- */
+const TIERS=[
+  {key:"mindblown",emoji:"🤯",label:"Mind-<br>blown",points:10},
+  {key:"reallygood",emoji:"😄",label:"Really<br>good",points:8},
+  {key:"solid",emoji:"🙂",label:"Solid",points:6},
+  {key:"notforme",emoji:"😕",label:"Not for<br>me",points:2},
+];
+const TIER=Object.fromEntries(TIERS.map(t=>[t.key,t]));
+
+/* ---- heat ranks (the ladder that makes leveling feel on-brand) ---- */
+const RANKS=[
+  {name:"Spark",   emoji:"✨",min:0},
+  {name:"Ember",   emoji:"🔥",min:100},
+  {name:"Blaze",   emoji:"🔥",min:300},
+  {name:"Wildfire",emoji:"🌋",min:700},
+  {name:"Inferno", emoji:"☄️",min:1500},
+];
+function rankFor(hp){
+  let i=0; for(let k=0;k<RANKS.length;k++){ if(hp>=RANKS[k].min) i=k; }
+  const cur=RANKS[i], next=RANKS[i+1]||null;
+  const frac = next ? (hp-cur.min)/(next.min-cur.min) : 1;
+  return {...cur, idx:i, next, frac};
+}
+
+/* ---- economy ---- */
+const HP_RATE=10, HP_EARLY=25, EARLY_THRESHOLD=5;   // "early" = among first 5 to rate
+
+/* ---- menu source (swap in production) ---- */
+const PLACES=[
+  {id:"nonna",name:"Nonna's Table",sub:"Italian · Downtown Gilbert",menu:{
+    "Pasta":[{dish:"Carbonara",price:"$19"},{dish:"Cacio e Pepe",price:"$17"},{dish:"Lasagna",price:"$21"}],
+    "Dolci":[{dish:"Tiramisu",price:"$10"},{dish:"Cannoli",price:"$8"}]}},
+  {id:"norteno",name:"El Norteño",sub:"Mexican · Gilbert Rd",menu:{
+    "Tacos":[{dish:"Birria Taco",price:"$5"},{dish:"Al Pastor Taco",price:"$4.5"}],
+    "Sides":[{dish:"Elote",price:"$6"},{dish:"Chips & Guac",price:"$9"}]}},
+  {id:"saguaro",name:"Saguaro Smoke",sub:"BBQ · Heritage District",menu:{
+    "Plates":[{dish:"Brisket Plate",price:"$22"},{dish:"Baby Back Ribs",price:"$26"}],
+    "More":[{dish:"Smash Burger",price:"$14"},{dish:"Mac & Cheese",price:"$7"}]}},
+];
+const QUICK_TAGS=["Great value","Big portion","Worth the wait","Would reorder"];
+
+/* ---- ledger + player state ---- */
+let events=[
+  ["nonna","Carbonara","mindblown",4],["nonna","Carbonara","reallygood",11],["nonna","Carbonara","reallygood",20],
+  ["nonna","Tiramisu","mindblown",6],
+  ["norteno","Birria Taco","mindblown",2],["norteno","Birria Taco","mindblown",5],["norteno","Birria Taco","reallygood",9],["norteno","Birria Taco","reallygood",14],
+  ["saguaro","Brisket Plate","mindblown",3],["saguaro","Brisket Plate","reallygood",10],["saguaro","Brisket Plate","reallygood",18],
+].map(([p,d,k,days],i)=>({id:i,placeId:p,dish:d,tap:k,t:Date.now()-days*86400000,byMe:false}));
+
+const player={
+  hp:340, streak:4, dishesRated:11, placesRated:3,
+  quest:1, // rated today
+  calls:[
+    {dish:"Birria Taco",place:"El Norteño",note:"you rated 🤯 · 9 days before it trended"},
+    {dish:"Brisket Plate",place:"Saguaro Smoke",note:"you rated 🤯 · 6 days before it trended"},
+  ],
+  watching:[],
+  badges:{firstTaste:true, earlyBird:true, caller:true, streak7:false, menuMaster:false, explorer:true, blaze:true, inferno:false},
+};
+const BADGES=[
+  {key:"firstTaste",ico:"🍽️",name:"First Taste"},
+  {key:"earlyBird",ico:"🐦",name:"Early Bird"},
+  {key:"caller",ico:"🎯",name:"Caller x3"},
+  {key:"explorer",ico:"🧭",name:"Explorer"},
+  {key:"blaze",ico:"🔥",name:"Reached Blaze"},
+  {key:"streak7",ico:"📅",name:"7-day Streak"},
+  {key:"menuMaster",ico:"📖",name:"Menu Master"},
+  {key:"inferno",ico:"☄️",name:"Inferno"},
+];
+
+let currentPlace=PLACES[0];
+let sheet={dish:null,rating:null,tag:null,photo:false,early:false};
+
+/* ---- scoring (same engine, weighted delight ladder) ---- */
+function toScore(pts){const k=2,prior=5.5,s=pts.reduce((a,b)=>a+b,0);return Math.round(((s+prior*k)/(pts.length+k))*10)/10;}
+const RECENT=21;
+function dishStats(pid,dish){
+  const pts=[];let rec=0,pri=0,mine=false;
+  events.forEach(e=>{if(e.placeId===pid&&e.dish===dish){pts.push(TIER[e.tap].points);((Date.now()-e.t)/86400000<=RECENT)?rec++:pri++;if(e.byMe)mine=true;}});
+  if(!pts.length)return{count:0,score:null,hot:false,mine:false};
+  const vel=(rec/RECENT)/((pri+0.5)/39);
+  return{count:pts.length,score:toScore(pts),hot:pts.length>=3&&vel>=2,mine};
+}
+
+/* ============================ RENDER ============================ */
+function render(){ renderRate(); renderYou(); renderScouts(); }
+
+function renderRate(){
+  const r=rankFor(player.hp);
+  document.getElementById("rateRankEmoji").textContent=r.emoji;
+  document.getElementById("rateRankName").textContent=r.name;
+  document.getElementById("rateHp").textContent=player.hp;
+  document.getElementById("rateHpFill").style.width=(r.frac*100)+"%";
+  document.getElementById("streakN").textContent=player.streak;
+  document.getElementById("questDots").innerHTML=[0,1,2].map(i=>`<div class="q-dot ${i<player.quest?'on':''}"></div>`).join("");
+
+  document.getElementById("places").innerHTML=PLACES.map(p=>
+    `<button class="chip ${p.id===currentPlace.id?'active':''}" onclick="selectPlace('${p.id}')">${p.name}</button>`).join("");
+  document.getElementById("placeName").textContent=currentPlace.name;
+  document.getElementById("placeSub").textContent=currentPlace.sub;
+
+  let html="";
+  for(const [sec,items] of Object.entries(currentPlace.menu)){
+    html+=`<div class="sec">${sec}</div>`;
+    html+=items.map(it=>{
+      const s=dishStats(currentPlace.id,it.dish);
+      const sc=s.score!=null
+        ?`<div class="score"><div class="n">${s.score.toFixed(1)}</div><div class="c">${s.count} rating${s.count>1?'s':''}</div></div>`
+        :`<div class="score"><div class="new">be the<br>first ✨</div></div>`;
+      const pills=(s.hot?`<span class="hot-pill">🔥 heating up</span>`:"")+(s.mine?`<span class="you-pill">✓ you</span>`:"");
+      return `<div class="item" onclick="openSheet('${it.dish.replace(/'/g,"\\'")}')">
+        <div class="item-main"><div class="item-name">${it.dish}</div>
+        <div class="item-meta"><span class="price">${it.price}</span>${pills}</div></div>${sc}</div>`;
+    }).join("");
+  }
+  document.getElementById("menu").innerHTML=html;
+}
+
+function renderYou(){
+  const r=rankFor(player.hp);
+  document.getElementById("youEmoji").textContent=r.emoji;
+  document.getElementById("youRank").textContent=r.name;
+  document.getElementById("youHp").textContent=player.hp;
+  // gauge arc: circumference of r=86 ≈ 540
+  document.getElementById("gaugeArc").style.strokeDashoffset=540*(1-r.frac);
+  document.getElementById("toNext").innerHTML = r.next
+    ? `<b>${r.next.min-player.hp}</b> heat points to <b>${r.next.name}</b> ${r.next.emoji}`
+    : `Max rank reached ☄️`;
+  document.getElementById("stDishes").textContent=player.dishesRated;
+  document.getElementById("stPlaces").textContent=player.placesRated;
+  document.getElementById("stCalls").textContent=player.calls.length;
+
+  const calls = player.watching.map(w=>
+    `<div class="call watching"><span class="medal">👀</span><div class="call-info"><div class="call-dish">${w.dish}</div><div class="call-sub">${w.place} · ${w.note}</div></div><span class="call-tag">watching</span></div>`
+  ).concat(player.calls.map(c=>
+    `<div class="call"><span class="medal">🏅</span><div class="call-info"><div class="call-dish">${c.dish}</div><div class="call-sub">${c.place} · ${c.note}</div></div><span class="call-tag">+50 🔥</span></div>`
+  )).join("");
+  document.getElementById("calls").innerHTML=calls;
+
+  document.getElementById("badges").innerHTML=BADGES.map(b=>{
+    const have=player.badges[b.key];
+    return `<div class="badge ${have?'have':'locked'}"><span class="b-ico">${b.ico}</span><span class="b-name">${b.name}</span></div>`;
+  }).join("");
+}
+
+function renderScouts(){
+  const others=[
+    {name:"tacoradar",title:"Wildfire",hp:812,av:"🌮"},
+    {name:"gilbert_grubs",title:"Wildfire",hp:704,av:"🍔"},
+    {name:"You",title:rankFor(player.hp).name,hp:player.hp,av:"🫵",me:true},
+    {name:"brisketbaron",title:"Blaze",hp:318,av:"🥩"},
+    {name:"pho_sho",title:"Blaze",hp:301,av:"🍜"},
+    {name:"sweettooth_az",title:"Ember",hp:210,av:"🍰"},
+    {name:"latenightbites",title:"Ember",hp:154,av:"🌯"},
+  ].sort((a,b)=>b.hp-a.hp);
+  document.getElementById("board").innerHTML=others.map((s,i)=>
+    `<div class="lrow ${s.me?'me':''}"><div class="lrank">${i+1}</div><div class="lav">${s.av}</div>
+     <div class="linfo"><div class="lname">${s.name}</div><div class="ltitle">${s.title}</div></div>
+     <div class="lhp">${s.hp} 🔥</div></div>`).join("");
+}
+
+/* ============================ RATING FLOW ============================ */
+function selectPlace(id){currentPlace=PLACES.find(p=>p.id===id);renderRate();}
+
+function openSheet(dish){
+  const s=dishStats(currentPlace.id,dish);
+  sheet={dish,rating:null,tag:null,photo:false,early:(s.count<EARLY_THRESHOLD)};
+  document.getElementById("sDish").textContent=dish;
+  document.getElementById("sPlace").textContent=currentPlace.name;
+  document.getElementById("sEarly").textContent = sheet.early ? "🎯 you're early on this — call it before it trends" : "";
+  document.getElementById("optional").classList.remove("show");
+  document.getElementById("photoBtn").classList.remove("sel");
+  document.getElementById("rate4").innerHTML=TIERS.map(t=>
+    `<button class="rbtn" onclick="pickRating('${t.key}',this,event)"><span class="e">${t.emoji}</span><span class="t">${t.label}</span></button>`).join("");
+  document.getElementById("tags").innerHTML=QUICK_TAGS.map(t=>`<button class="tg" onclick="pickTag('${t}',this)">${t}</button>`).join("");
+  document.getElementById("scrim").classList.add("show");
+  document.getElementById("sheet").classList.add("show");
+}
+
+let savedThisSheet=false;
+function pickRating(kind,btn,ev){
+  sheet.rating=kind;
+  document.querySelectorAll(".rbtn").forEach(b=>b.classList.remove("sel"));
+  btn.classList.add("sel");
+  // save event (accrual)
+  events.push({id:events.length,placeId:currentPlace.id,dish:sheet.dish,tap:kind,t:Date.now(),byMe:true});
+  savedThisSheet=true;
+  // AWARD HEAT
+  const positive=TIER[kind].points>=8;
+  let gain=HP_RATE, msg=`+${HP_RATE} heat`;
+  if(sheet.early && positive){
+    gain+=HP_EARLY; msg=`+${gain} heat · 🎯 early call!`;
+    player.watching.unshift({dish:sheet.dish,place:currentPlace.name,note:"rated early — if it trends, you called it"});
+  }
+  player.hp+=gain; player.dishesRated++;
+  if(player.quest<3) player.quest++;
+  burst(ev.clientX,ev.clientY,gain);
+  checkLevelUp();
+  document.getElementById("optional").classList.add("show");
+  render();
+}
+function pickTag(t,btn){
+  if(sheet.tag===t){sheet.tag=null;btn.classList.remove("sel");}
+  else{document.querySelectorAll(".tg").forEach(b=>b.classList.remove("sel"));sheet.tag=t;btn.classList.add("sel");}
+}
+function addPhoto(btn){sheet.photo=!sheet.photo;btn.classList.toggle("sel",sheet.photo);}
+function finishReview(){ closeSheet(); toast(`✓ Rated <b>${sheet.dish}</b>`); }
+function closeSheet(){savedThisSheet=false;document.getElementById("scrim").classList.remove("show");document.getElementById("sheet").classList.remove("show");}
+
+/* ---- level up ---- */
+let lastRankIdx=rankFor(player.hp).idx;
+function checkLevelUp(){
+  const idx=rankFor(player.hp).idx;
+  if(idx>lastRankIdx){
+    lastRankIdx=idx;
+    const r=RANKS[idx];
+    if(idx>=2) player.badges.blaze=true;
+    if(idx>=4) player.badges.inferno=true;
+    setTimeout(()=>{ toast(`${r.emoji} Rank up! You're now <b>${r.name}</b>`); bigFlare(); },400);
+  }
+}
+
+/* ============================ REWARD FX ============================ */
+function burst(x,y,gain){
+  // rising gain number
+  const g=document.createElement("div");g.className="gain";g.textContent=`+${gain}`;
+  g.style.left=x+"px";g.style.top=(y-10)+"px";document.body.appendChild(g);
+  setTimeout(()=>g.remove(),1100);
+  // sparks
+  const emo=["🔥","✨","🔥","⭐","🔥"];
+  for(let i=0;i<7;i++){
+    const s=document.createElement("div");s.className="spark";s.textContent=emo[i%emo.length];
+    s.style.left=x+"px";s.style.top=y+"px";
+    const ang=Math.random()*Math.PI*2, dist=40+Math.random()*55;
+    s.style.setProperty("--dx",Math.cos(ang)*dist+"px");
+    s.style.setProperty("--dy",(Math.sin(ang)*dist-30)+"px");
+    document.body.appendChild(s);setTimeout(()=>s.remove(),900);
+  }
+}
+function bigFlare(){
+  const cx=window.innerWidth/2, cy=window.innerHeight/2;
+  for(let i=0;i<20;i++){
+    const s=document.createElement("div");s.className="spark";s.textContent=["🔥","✨","☄️","⭐"][i%4];s.style.fontSize="22px";
+    s.style.left=cx+"px";s.style.top=cy+"px";
+    const ang=Math.random()*Math.PI*2,dist=80+Math.random()*120;
+    s.style.setProperty("--dx",Math.cos(ang)*dist+"px");
+    s.style.setProperty("--dy",Math.sin(ang)*dist+"px");
+    document.body.appendChild(s);setTimeout(()=>s.remove(),900);
+  }
+}
+function toast(html){const t=document.getElementById("toast");t.innerHTML=html;t.classList.add("show");clearTimeout(toast._h);toast._h=setTimeout(()=>t.classList.remove("show"),2600);}
+
+/* ---- tabs ---- */
+function go(tab,btn){
+  ["rate","you","scouts"].forEach(t=>document.getElementById("tab-"+t).classList.toggle("hide",t!==tab));
+  document.querySelectorAll(".tab").forEach(b=>b.classList.remove("active"));
+  btn.classList.add("active");
+  window.scrollTo(0,0);
+}
+
+/* ---- theme ---- */
+(function(){const l=window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches;setTheme(l?'light':'dark');})();
+function setTheme(t){document.documentElement.setAttribute('data-theme',t);document.getElementById('themeToggle').textContent=t==='dark'?'🌙':'☀️';}
+function toggleTheme(){setTheme(document.documentElement.getAttribute('data-theme')==='dark'?'light':'dark');}
+
+render();
+</script>
+</body>
+</html>
