@@ -48,6 +48,20 @@ jobs:
           DATABASE_URL: ${{ secrets.DATABASE_URL_DIRECT }}
         run: node packages/batch/run.js
 
+      # Dead-man's switch. batch_run rows can't report a cron that never
+      # fires (disabled workflow, scheduler outage) — only an external
+      # service alerting on SILENCE can. Free tier of healthchecks.io or
+      # similar; skipped harmlessly until the secret is set.
+      - name: Dead-man's ping
+        env:
+          HEALTHCHECK_URL: ${{ secrets.HEALTHCHECK_URL }}
+        run: |
+          if [ -z "$HEALTHCHECK_URL" ]; then
+            echo "HEALTHCHECK_URL not set — skipping (set it before enabling the schedule)"
+          else
+            curl -fsS -m 10 --retry 3 "$HEALTHCHECK_URL" > /dev/null && echo "pinged ✓"
+          fi
+
       - name: Report failure
         if: failure()
         run: |
