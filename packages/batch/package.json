@@ -1,0 +1,11 @@
+{
+  "name": "@hyprmap/batch",
+  "version": "0.1.0",
+  "description": "The 15-minute batch run. Orchestrates only — formulas live in @hyprmap/engine.",
+  "private": true,
+  "main": "run.js",
+  "dependencies": {
+    "pg": "^8.13.0"
+  },
+  "license": "UNLICENSED"
+}

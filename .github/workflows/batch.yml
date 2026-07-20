@@ -37,6 +37,10 @@ jobs:
         with:
           node-version: '22'
 
+      - name: Install batch dependencies
+        working-directory: packages/batch
+        run: npm ci
+
       - name: Run batch
         env:
           # the direct (non-pooled) endpoint: the batch is one long transaction,
