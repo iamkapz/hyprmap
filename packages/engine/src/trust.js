@@ -16,14 +16,14 @@
 const RULES = Object.freeze({
   RATE_CAP_PER_DEVICE_PER_DAY: 20,   // a real person doesn't rate 20 dishes a day
   MIN_ACCOUNT_AGE_HOURS: 24,         // brand-new account + trending dish = suspect
-  CLUSTER_MIN_SIZE: 3,               // N new accounts on one dish...
+  CLUSTER_MIN_SIZE: 3,               // N young accounts SHARING devices on one dish...
+  CLUSTER_HARD_SIZE: 8,              // ...or this many even on distinct devices
   CLUSTER_WINDOW_MINUTES: 60,        // ...inside this window = coordinated
   GEO_MAX_KM: 50,                    // rating a place you're nowhere near
 });
 
 const REASONS = Object.freeze({
   RATE_CAP: 'rate_cap_exceeded',
-  LOW_ACCOUNT_AGE: 'low_account_age',
   CLUSTERED_NEW_ACCOUNTS: 'clustered_new_accounts',
   GEO_IMPLAUSIBLE: 'geo_implausible',
 });
@@ -46,6 +46,13 @@ function geoImplausible(e) {
  * Detect coordinated bursts: several young accounts rating the same dish
  * inside a tight window. This is the rule that specifically counters the
  * "early bonus" incentive the gamification layer creates.
+ *
+ * Device diversity is the discriminator. At launch EVERY account is young, so
+ * "N young accounts in an hour" alone would exclude exactly the organic surges
+ * the product exists to detect. Coordinated activity betrays itself through
+ * device reuse (sock-puppet accounts on shared hardware); a burst on all
+ * distinct devices is only flagged past CLUSTER_HARD_SIZE, sized so ordinary
+ * launch-day traffic on a popular dish does not trip it.
  */
 function findClusters(events) {
   const flagged = new Set();
@@ -66,12 +73,14 @@ function findClusters(events) {
       const bucket = young.filter(e =>
         e.created_at >= young[i].created_at &&
         e.created_at <= young[i].created_at + windowMs);
+      // a missing device_id collapses into the Set and reads as reuse — an
+      // event that can't identify its device doesn't get the benefit of doubt
       const devices = new Set(bucket.map(e => e.trust_meta?.device_id));
-      // many young accounts, few devices, tight window => coordinated
-      if (bucket.length >= RULES.CLUSTER_MIN_SIZE) {
+      const deviceReuse = devices.size < bucket.length;
+      if ((bucket.length >= RULES.CLUSTER_MIN_SIZE && deviceReuse)
+          || bucket.length >= RULES.CLUSTER_HARD_SIZE) {
         for (const e of bucket) flagged.add(e.event_id);
       }
-      void devices;
     }
   }
   return flagged;
@@ -105,11 +114,9 @@ function applyTrustFilter(events, now = Date.now()) {
     if (!excluded && geoImplausible(e)) {
       excluded = true; reason = REASONS.GEO_IMPLAUSIBLE;
     }
-    // rule 4 — very young account (kept last: weakest signal on its own)
-    if (!excluded && (e.trust_meta?.account_age_hours ?? Infinity) < RULES.MIN_ACCOUNT_AGE_HOURS
-        && clustered.has(e.event_id)) {
-      excluded = true; reason = REASONS.LOW_ACCOUNT_AGE;
-    }
+    // NOTE: a young account is never excluded for its age ALONE — age only
+    // matters inside a coordinated cluster (rule 2). A standalone age rule
+    // would exclude the entire launch cohort, when every account is new.
 
     return { ...e, excluded, exclusion_reason: reason };
   });

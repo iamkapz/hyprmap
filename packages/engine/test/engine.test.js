@@ -91,13 +91,36 @@ test('velocity: no prior ratings does not divide by zero', () => {
 const meta = (o = {}) => ({ device_id: 'd1', account_age_hours: 500, distance_km: 1, ...o });
 
 test('trust: a coordinated burst of new accounts is excluded', () => {
+  // 4 young accounts but only 2 devices — sock puppets on shared hardware
   const burst = [0, 1, 2, 3].map(i => ({
     event_id: `e${i}`, dish_id: 'dish-1', created_at: NOW - i * 60000,
-    trust_meta: meta({ device_id: `new${i}`, account_age_hours: 1 }),
+    trust_meta: meta({ device_id: `shared${i % 2}`, account_age_hours: 1 }),
   }));
   const out = E.applyTrustFilter(burst, NOW);
   assert.ok(out.every(e => e.excluded), 'the whole burst should be caught');
   assert.strictEqual(out[0].exclusion_reason, E.REASONS.CLUSTERED_NEW_ACCOUNTS);
+});
+
+test('trust: launch-day organic burst on distinct devices is NOT excluded', () => {
+  // At launch every account is young. 4 real people, 4 real devices, one
+  // genuinely hot dish — this is the signal the product exists to detect.
+  const launch = [0, 1, 2, 3].map(i => ({
+    event_id: `l${i}`, dish_id: 'dish-hot', created_at: NOW - i * 60000,
+    trust_meta: meta({ device_id: `phone${i}`, account_age_hours: 2 }),
+  }));
+  const out = E.applyTrustFilter(launch, NOW);
+  assert.ok(out.every(e => !e.excluded), 'organic launch surge must survive');
+});
+
+test('trust: a large young-account burst is excluded even on distinct devices', () => {
+  // past CLUSTER_HARD_SIZE, device diversity no longer buys the benefit of
+  // the doubt — device farms exist
+  const farm = [...Array(E.RULES.CLUSTER_HARD_SIZE)].map((_, i) => ({
+    event_id: `farm${i}`, dish_id: 'dish-1', created_at: NOW - i * 60000,
+    trust_meta: meta({ device_id: `emu${i}`, account_age_hours: 1 }),
+  }));
+  const out = E.applyTrustFilter(farm, NOW);
+  assert.ok(out.every(e => e.excluded), 'device farms must still be caught');
 });
 
 test('trust: normal ratings from established accounts survive', () => {
