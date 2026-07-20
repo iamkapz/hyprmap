@@ -27,7 +27,7 @@ jobs:
       # must never be at the mercy of a supply chain.
       - name: Run engine tests
         working-directory: packages/engine
-        run: node --test test/
+        run: node --test test/**/*.test.js
 
   schema:
     name: Schema applies cleanly
