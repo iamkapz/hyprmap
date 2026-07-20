@@ -222,3 +222,63 @@ test('summarize: produces the shape the API serves', () => {
   // ratings — the exact drift this package exists to eliminate.
   assert.strictEqual(s.score, 7.4);
 });
+
+/* ───────────────── rollups (place & geo) ───────────────── */
+
+// a dish with n timestamps spread through the recent window
+const mkDish = (tiers, n, offset = 0) => ({
+  tiers,
+  timestamps: [...Array(n)].map((_, i) => daysAgo((i % 20) + offset)),
+});
+
+test('rollup: a place is as good as its best dishes, not its menu average', () => {
+  const standout = Array(10).fill('mindblown');
+  const filler = Array(5).fill('solid');
+  const withTail = E.placeSummary([
+    mkDish(standout, 10), mkDish(filler, 5), mkDish(filler, 5),
+    mkDish(filler, 5), mkDish(filler, 5), mkDish(filler, 5),
+  ], NOW);
+  const noTail = E.placeSummary([mkDish(standout, 10), mkDish(filler, 5), mkDish(filler, 5)], NOW);
+  assert.strictEqual(withTail.score, noTail.score,
+    'a longer mediocre tail must not drag the place score down');
+});
+
+test('rollup: a place with no rankable dish has null score, never a fake zero', () => {
+  const s = E.placeSummary([{ tiers: ['mindblown'], timestamps: [daysAgo(1)] }], NOW);
+  assert.strictEqual(s.score, null);
+});
+
+test('rollup: geo heat is ~50 when steady, hotter when surging, cooler when cooling', () => {
+  // steady: same arrival rate in both windows, well evidenced
+  const steady = [...Array(60)].map((_, i) => daysAgo(i));
+  // surging: everything recent, well evidenced
+  const surge = [...Array(60)].map((_, i) => daysAgo(i % 18));
+  // cooling: everything in the prior window
+  const cooling = [...Array(60)].map((_, i) => daysAgo(25 + (i % 30)));
+  const hSteady = E.geoHeat(steady, NOW);
+  const hSurge = E.geoHeat(surge, NOW);
+  const hCool = E.geoHeat(cooling, NOW);
+  assert.ok(Math.abs(hSteady - 50) <= 8, `steady should sit near 50, got ${hSteady}`);
+  assert.ok(hSurge > hSteady, `surge (${hSurge}) must beat steady (${hSteady})`);
+  assert.ok(hCool < hSteady, `cooling (${hCool}) must sit below steady (${hSteady})`);
+  for (const h of [hSteady, hSurge, hCool]) assert.ok(h >= 0 && h <= 100);
+});
+
+test('rollup: a tiny-sample spike cannot max out the map', () => {
+  // 4 ratings all arriving today = astronomical raw velocity, no evidence
+  const fluke = [daysAgo(0), daysAgo(0), daysAgo(1), daysAgo(1)];
+  const wellEvidenced = [...Array(80)].map((_, i) => daysAgo(i % 18));
+  assert.ok(E.geoHeat(fluke, NOW) < E.geoHeat(wellEvidenced, NOW),
+    'confidence damping must beat raw ratio on the map, same as in ranking');
+});
+
+test('rollup: rankPlaces — a surging small place outranks a big steady one', () => {
+  const ranked = E.rankPlaces([
+    { place_id: 'big-steady', velocity: 1.0, rating_count: 400 },
+    { place_id: 'small-surge', velocity: 3.0, rating_count: 40 },
+  ]);
+  assert.strictEqual(ranked[0].place_id, 'small-surge');
+  assert.deepStrictEqual(ranked.map(p => p.rank_in_city), [1, 2]);
+  assert.strictEqual(ranked[0].velocity_pct, 100);
+  assert.strictEqual(ranked[1].velocity_pct, 0);
+});

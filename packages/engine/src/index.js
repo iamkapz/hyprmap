@@ -11,4 +11,5 @@ module.exports = {
   ...require('./velocity'),
   ...require('./trust'),
   ...require('./rank'),
+  ...require('./rollup'),
 };
