@@ -75,8 +75,11 @@ async function main() {
     const dishIds = [...new Set(filtered.map(e => e.dish_id))];
     if (dishIds.length) {
       const hist = await db.query(
+        // tier::text — node-postgres has no parser for arrays of a custom enum
+        // type and would return the raw string "{mindblown,...}" instead of an
+        // array; casting to text yields a text[] the driver parses correctly.
         `SELECT dish_id,
-                array_agg(tier ORDER BY created_at) AS tiers,
+                array_agg(tier::text ORDER BY created_at) AS tiers,
                 array_agg((extract(epoch FROM created_at) * 1000)::bigint ORDER BY created_at) AS ts
            FROM rating_event
           WHERE dish_id = ANY($1) AND NOT excluded
@@ -155,7 +158,7 @@ async function main() {
         `SELECT (extract(epoch FROM r.created_at) * 1000)::bigint AS ts
            FROM rating_event r JOIN place p USING (place_id)
           WHERE p.state_code = $1 AND NOT r.excluded
-            AND r.created_at > $2 - interval '60 days'`, [state, to]);
+            AND r.created_at > $2::timestamptz - interval '60 days'`, [state, to]);
       if (st.rows.length) {
         await upsertGeo(db, 'state', state, engine.geoHeat(st.rows.map(r => Number(r.ts)), to.getTime()), to);
       }
