@@ -4,6 +4,58 @@ What changed in the docs, why, and what it means. Newest first. Entries here are
 
 ---
 
+## Fixed — the trust filter would have excluded the launch cohort (promise change)
+
+The cluster rule flagged any 3+ young accounts rating one dish within an hour. At pilot
+launch **every** account is young, so the filter would have excluded exactly the organic
+surges the product exists to detect. The device-diversity check the code's own comment
+promised ("many young accounts, **few devices**") was computed and then discarded.
+
+**Now:** coordination requires *device reuse* (sock puppets on shared hardware), or a
+burst past `CLUSTER_HARD_SIZE` (8) even on distinct devices — device farms exist. Age
+alone never excludes; the unreachable standalone `LOW_ACCOUNT_AGE` rule was dead code
+and is removed. Tests pin all three cases, including "launch-day organic burst survives."
+
+**Also:** `trust_meta` (device id, account age, distance) must be **derived server-side
+by the API**, never accepted from the client — otherwise the filter is theater. Recorded
+here so CAP-1 builds it that way; the system design §2.8 should say so explicitly.
+
+---
+
+## Added — rollup formulas moved INTO the engine before the batch could drift
+
+Batch steps 5–6 write `place_score` and `geo_score`, but the engine had no rollup
+functions — they were about to be written inline in `run.js`, recreating exactly the
+drift the package exists to prevent. `packages/engine/src/rollup.js` now owns them:
+
+- **A place is its top-3 rankable dishes** — a long mediocre tail can't drag a
+  standout down; one fluke can't carry a place alone.
+- **Map heat = confidence-damped velocity on an absolute 0–100 curve** (steady = 50).
+  Same anti-volume-bias stance as `rankWeighted`; a tiny-sample spike can't light up
+  a state. A scope with zero surviving events gets **no row** — a coverage gap on the
+  map is absent, never a fake neutral glow.
+
+All provisional; the study tunes `TOP_DISHES` and the heat curve alongside the rest.
+
+---
+
+## Built — the batch pipeline is real (M1 code-complete, awaiting Neon)
+
+`packages/batch/run.js` implements steps 1–8 (step 7, called-it, still stubbed —
+unchanged as an open item). Two hardenings beyond the LLD:
+
+- **The watermark re-reads a 60-second overlap.** An event whose transaction began
+  before the previous cutoff but committed after it has a `created_at` inside the
+  already-read window and would otherwise be skipped forever. Idempotent UPSERTs
+  make re-reading free.
+- **A dead-man's ping was added to `batch.yml`.** `batch_run` rows cannot report a
+  cron that never fires; only an external service alerting on *silence* can. Set the
+  `HEALTHCHECK_URL` secret before enabling the schedule.
+
+CI now runs the full pipeline end-to-end (fixtures → two runs → promises asserted)
+against its Postgres service on every PR. The schedule stays disabled until a manual
+run against Neon is green (BATCH-1/BATCH-7).
+
 ## The blocking gate narrowed — you can build now
 
 **Was:** the roadmap and executive briefing say the Google Places API terms question "gates every real-data story" and blocks all of Phase 1. Status: Yellow.

@@ -4,5 +4,6 @@
   "description": "Delight scoring, velocity, trust filtering and ranking for Hyprmap",
   "main": "src/index.js",
   "scripts": { "test": "node --test test/**/*.test.js" },
+  "engines": { "node": ">=22" },
   "license": "UNLICENSED"
 }

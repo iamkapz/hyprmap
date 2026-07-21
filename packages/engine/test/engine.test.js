@@ -91,13 +91,36 @@ test('velocity: no prior ratings does not divide by zero', () => {
 const meta = (o = {}) => ({ device_id: 'd1', account_age_hours: 500, distance_km: 1, ...o });
 
 test('trust: a coordinated burst of new accounts is excluded', () => {
+  // 4 young accounts but only 2 devices — sock puppets on shared hardware
   const burst = [0, 1, 2, 3].map(i => ({
     event_id: `e${i}`, dish_id: 'dish-1', created_at: NOW - i * 60000,
-    trust_meta: meta({ device_id: `new${i}`, account_age_hours: 1 }),
+    trust_meta: meta({ device_id: `shared${i % 2}`, account_age_hours: 1 }),
   }));
   const out = E.applyTrustFilter(burst, NOW);
   assert.ok(out.every(e => e.excluded), 'the whole burst should be caught');
   assert.strictEqual(out[0].exclusion_reason, E.REASONS.CLUSTERED_NEW_ACCOUNTS);
+});
+
+test('trust: launch-day organic burst on distinct devices is NOT excluded', () => {
+  // At launch every account is young. 4 real people, 4 real devices, one
+  // genuinely hot dish — this is the signal the product exists to detect.
+  const launch = [0, 1, 2, 3].map(i => ({
+    event_id: `l${i}`, dish_id: 'dish-hot', created_at: NOW - i * 60000,
+    trust_meta: meta({ device_id: `phone${i}`, account_age_hours: 2 }),
+  }));
+  const out = E.applyTrustFilter(launch, NOW);
+  assert.ok(out.every(e => !e.excluded), 'organic launch surge must survive');
+});
+
+test('trust: a large young-account burst is excluded even on distinct devices', () => {
+  // past CLUSTER_HARD_SIZE, device diversity no longer buys the benefit of
+  // the doubt — device farms exist
+  const farm = [...Array(E.RULES.CLUSTER_HARD_SIZE)].map((_, i) => ({
+    event_id: `farm${i}`, dish_id: 'dish-1', created_at: NOW - i * 60000,
+    trust_meta: meta({ device_id: `emu${i}`, account_age_hours: 1 }),
+  }));
+  const out = E.applyTrustFilter(farm, NOW);
+  assert.ok(out.every(e => e.excluded), 'device farms must still be caught');
 });
 
 test('trust: normal ratings from established accounts survive', () => {
@@ -198,4 +221,64 @@ test('summarize: produces the shape the API serves', () => {
   // 7.4, not the 8.2 the old prototype's pos/neg formula produced for the same
   // ratings — the exact drift this package exists to eliminate.
   assert.strictEqual(s.score, 7.4);
+});
+
+/* ───────────────── rollups (place & geo) ───────────────── */
+
+// a dish with n timestamps spread through the recent window
+const mkDish = (tiers, n, offset = 0) => ({
+  tiers,
+  timestamps: [...Array(n)].map((_, i) => daysAgo((i % 20) + offset)),
+});
+
+test('rollup: a place is as good as its best dishes, not its menu average', () => {
+  const standout = Array(10).fill('mindblown');
+  const filler = Array(5).fill('solid');
+  const withTail = E.placeSummary([
+    mkDish(standout, 10), mkDish(filler, 5), mkDish(filler, 5),
+    mkDish(filler, 5), mkDish(filler, 5), mkDish(filler, 5),
+  ], NOW);
+  const noTail = E.placeSummary([mkDish(standout, 10), mkDish(filler, 5), mkDish(filler, 5)], NOW);
+  assert.strictEqual(withTail.score, noTail.score,
+    'a longer mediocre tail must not drag the place score down');
+});
+
+test('rollup: a place with no rankable dish has null score, never a fake zero', () => {
+  const s = E.placeSummary([{ tiers: ['mindblown'], timestamps: [daysAgo(1)] }], NOW);
+  assert.strictEqual(s.score, null);
+});
+
+test('rollup: geo heat is ~50 when steady, hotter when surging, cooler when cooling', () => {
+  // steady: same arrival rate in both windows, well evidenced
+  const steady = [...Array(60)].map((_, i) => daysAgo(i));
+  // surging: everything recent, well evidenced
+  const surge = [...Array(60)].map((_, i) => daysAgo(i % 18));
+  // cooling: everything in the prior window
+  const cooling = [...Array(60)].map((_, i) => daysAgo(25 + (i % 30)));
+  const hSteady = E.geoHeat(steady, NOW);
+  const hSurge = E.geoHeat(surge, NOW);
+  const hCool = E.geoHeat(cooling, NOW);
+  assert.ok(Math.abs(hSteady - 50) <= 8, `steady should sit near 50, got ${hSteady}`);
+  assert.ok(hSurge > hSteady, `surge (${hSurge}) must beat steady (${hSteady})`);
+  assert.ok(hCool < hSteady, `cooling (${hCool}) must sit below steady (${hSteady})`);
+  for (const h of [hSteady, hSurge, hCool]) assert.ok(h >= 0 && h <= 100);
+});
+
+test('rollup: a tiny-sample spike cannot max out the map', () => {
+  // 4 ratings all arriving today = astronomical raw velocity, no evidence
+  const fluke = [daysAgo(0), daysAgo(0), daysAgo(1), daysAgo(1)];
+  const wellEvidenced = [...Array(80)].map((_, i) => daysAgo(i % 18));
+  assert.ok(E.geoHeat(fluke, NOW) < E.geoHeat(wellEvidenced, NOW),
+    'confidence damping must beat raw ratio on the map, same as in ranking');
+});
+
+test('rollup: rankPlaces — a surging small place outranks a big steady one', () => {
+  const ranked = E.rankPlaces([
+    { place_id: 'big-steady', velocity: 1.0, rating_count: 400 },
+    { place_id: 'small-surge', velocity: 3.0, rating_count: 40 },
+  ]);
+  assert.strictEqual(ranked[0].place_id, 'small-surge');
+  assert.deepStrictEqual(ranked.map(p => p.rank_in_city), [1, 2]);
+  assert.strictEqual(ranked[0].velocity_pct, 100);
+  assert.strictEqual(ranked[1].velocity_pct, 0);
 });
